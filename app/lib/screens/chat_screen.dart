@@ -1,0 +1,13 @@
+﻿import 'package:flutter/material.dart';
+class ChatScreen extends StatelessWidget {
+  const ChatScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(appBar: AppBar(title: Text('ChatScreen')), body: Center(child: Text('ChatScreen')));
+  }
+}
+class ChatPanel extends StatelessWidget {
+  const ChatPanel({super.key});
+  @override
+  Widget build(BuildContext context) { return const Text('ChatPanel'); }
+}

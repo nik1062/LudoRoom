@@ -1,8 +1,4 @@
-﻿stitch_ludo_room_ui/
-docs/
-screens/
-screen-ui/
-ui/
+﻿docs/
 node_modules/
 .env
 build/
