@@ -428,7 +428,6 @@ class GameController extends ChangeNotifier {
       status: 'playing',
       turn: r.players.first.seat,
       tokens: _freshTokens(),
-      dice: null,
       awaitingMove: false,
       sixStreak: 0,
       winnerSeat: null,

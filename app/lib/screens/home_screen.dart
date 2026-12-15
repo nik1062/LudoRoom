@@ -66,15 +66,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildTwoPlayer() {
     return FilledButton(
-      onPressed: () {
-        // Trigger room creation and mark that we just created a room
-        _controller.createRoom(players: 2, online: false);
-        _controller.startGame();
-        // Use addPostFrameCallback to ensure the room is set up
-        // before the widget tree rebuilds
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          setState(() => _justCreatedRoom = true);
-        });
+      onPressed: () async {
+        await _controller.createRoom(players: 2, online: false);
+        await _controller.startGame();
+        setState(() => _justCreatedRoom = true);
       },
       child: const Text('2 players (you vs bot)'),
     );
