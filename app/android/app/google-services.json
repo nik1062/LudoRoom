@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "615677728222",
+    "project_id": "ludo-room-772a1",
+    "storage_bucket": "ludo-room-772a1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:615677728222:android:2e655bde18c2dbacfef94f",
+        "android_client_info": {
+          "package_name": "com.ludoroom.ludo_room"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "615677728222-cef9n10h3tusq47egfvnidb46dr77mgs.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyANhexJFdvf-K_Y0V-ramTKqexMPtpOHQ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "615677728222-cef9n10h3tusq47egfvnidb46dr77mgs.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -48,7 +48,7 @@ const {
 const rawPort = process.env.PORT;
 const PORT =
   rawPort === undefined || rawPort.trim() === '' ? 4000 : Number(rawPort);
-const TURN_SECONDS = Number(process.env.TURN_SECONDS) || 30;
+const TURN_SECONDS = Number(process.env.TURN_SECONDS) || 60;
 const MAX_SEATS = 4;
 const MIN_PLAYERS = 2;
 const ROOM_TTL_MS = 6 * 60 * 60 * 1000;

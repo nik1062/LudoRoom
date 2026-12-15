@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
 
+import 'firebase_options.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
 import 'state/app_state.dart';
@@ -12,6 +14,12 @@ Future<void> main() async {
   SystemChrome.setPreferredOrientations(<DeviceOrientation>[
     DeviceOrientation.portraitUp,
   ]);
+
+  // --- FIX: Initialize Firebase ---
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
   await AppState.instance.init();
   GameController.instance.startTicker();
   runApp(const LudoRoomApp());
@@ -34,7 +42,6 @@ class LudoRoomApp extends StatelessWidget {
           themeMode: app.darkMode ? ThemeMode.dark : ThemeMode.light,
           home: const _AuthGate(),
           builder: (BuildContext context, Widget? child) {
-            // Keep text scaling sane on very small phones.
             final MediaQueryData data = MediaQuery.of(context);
             return MediaQuery(
               data: data.copyWith(

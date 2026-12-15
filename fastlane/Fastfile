@@ -1,0 +1,49 @@
+default_platform(:android)
+
+platform :android do
+  desc "Release a new version to the Google Play Internal Testing Track"
+  lane :beta do
+    # Add your Firebase App ID here
+    firebase_app_id = "1:615677728222:web:5387d2f0cc19201dfef94f"
+
+    # Upload build to Firebase App Distribution
+    firebase_app_distribution(
+      app: firebase_app_id,
+      testers: "tester1@example.com,tester2@example.com",
+      release_notes: "Ludo Room - New version with bug fixes and improvements",
+      from_upgrade: true,
+    )
+
+    # Optionally notify testers
+    # firebase_app_distribution_notify(testers: "tester1@example.com,tester2@example.com")
+  end
+
+  desc "Increment build number and release"
+  lane :release do
+    # Get current version from pubspec.yaml
+    current_version = parse_json(
+      file: "app/pubspec.yaml"
+    )["version"]
+
+    # Increment build number (the number after the +)
+    # This assumes format: "1.0.0+1"
+    increment_build_number(
+      gradle_file: "app/android/app/build.gradle"
+    )
+
+    # Print new version for debugging
+    new_build_number = get_build_number(
+      gradle_file: "app/android/app/build.gradle"
+    )
+    UI.message("New build number: #{new_build_number}")
+
+    # Build Android APK
+    gradle(task: "assembleRelease", project: "app/android")
+
+    # Upload to Firebase App Distribution
+    beta
+
+    # Deploy to Google Play (uncomment if needed)
+    # upload_to_play_store(track: 'internal')
+  end
+end
