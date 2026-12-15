@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ludo_room/screens/auth_screen.dart';
-import 'package:ludo_room/screens/chat_screen.dart';
 import 'package:ludo_room/screens/create_join_screen.dart';
 import 'package:ludo_room/screens/game_over_screen.dart';
 import 'package:ludo_room/screens/game_screen.dart';
@@ -109,7 +108,7 @@ void main() {
     await pumpScreen(tester, const SettingsScreen(), name: 'Settings screen');
   });
 
-  testWidgets('lobby, board, chat and game over fit',
+  testWidgets('lobby, board with chat panel, and game over fit',
       (WidgetTester tester) async {
     await signedIn();
     final GameController game = GameController.instance;
@@ -119,8 +118,6 @@ void main() {
 
     await game.startGame();
     await pumpScreen(tester, const GameScreen(), name: 'Game board');
-    await pumpScreen(tester, const ChatScreen(), name: 'Chat screen');
-
     game.resetRoom(notify: false);
     await pumpScreen(
       tester,

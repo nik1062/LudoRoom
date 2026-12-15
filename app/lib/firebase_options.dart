@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart'
 /// Example:
 /// ```dart
 /// import 'firebase_options.dart';
-/// // ...
+// ...
 /// await Firebase.initializeApp(
 ///   options: DefaultFirebaseOptions.currentPlatform,
 /// );
@@ -49,18 +49,23 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAB4moqe46DAELvLz69N7wZXBz4waUzdKE',
+  /// Web API key read from FIREBASE_API_KEY_WEB environment variable.
+  /// Use --dart-define=FIREBASE_API_KEY_WEB=your_key at build time.
+  /// Default empty string keeps app in local/offline mode when unset.
+  static FirebaseOptions get web => FirebaseOptions(
+    apiKey: String.fromEnvironment('FIREBASE_API_KEY_WEB', defaultValue: ''),
     appId: '1:615677728222:web:5387d2f0cc19201dfef94f',
     messagingSenderId: '615677728222',
     projectId: 'ludo-room-772a1',
     authDomain: 'ludo-room-772a1.firebaseapp.com',
     storageBucket: 'ludo-room-772a1.firebasestorage.app',
-    measurementId: 'G-4ZB9H0DLR8',
   );
 
-  static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyANhexJFdvf-K_Y0V-ramTKqexMPtpOHQ0',
+  /// Android API key read from FIREBASE_API_KEY_ANDROID environment variable.
+  /// Use --dart-define=FIREBASE_API_KEY_ANDROID=your_key at build time.
+  /// Default empty string keeps app in local/offline mode when unset.
+  static FirebaseOptions get android => FirebaseOptions(
+    apiKey: String.fromEnvironment('FIREBASE_API_KEY_ANDROID', defaultValue: ''),
     appId: '1:615677728222:android:2e655bde18c2dbacfef94f',
     messagingSenderId: '615677728222',
     projectId: 'ludo-room-772a1',
