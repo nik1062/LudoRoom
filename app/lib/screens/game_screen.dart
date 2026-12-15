@@ -136,7 +136,7 @@ class _GameScreenState extends State<GameScreen>
               },
             ),
           // --- Dice Widget ---
-          if (room != null && room.dice != null)
+          if (room != null)
             Positioned(
               bottom: 24,
               left: 24,
