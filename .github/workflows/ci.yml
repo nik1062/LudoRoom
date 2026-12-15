@@ -1,38 +1,41 @@
-name: Ludo Room CI/CD
+name: Build Ludo Room APK
 
 on:
   push:
-    branches: [ "main" "master" ]
+    branches: ["main", "master"]
   pull_request:
-    branches: [ "main" "master" ]
+    branches: ["main", "master"]
 
 jobs:
   build:
-
-    runs-on: windows-latest
-
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Set up Flutter
+
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.44.0-1.0.pre"
-          channel: "stable"
-      
-      - name: Install dependencies
-        run: cd app && flutter pub get
-      
-      - name: Analyze Dart code
-        run: cd app && flutter analyze --no-fatal-infos
-      
-      - name: Run tests
-        run: cd app && flutter test
-      
-      - name: Build APK Release
-        run: cd app && flutter build apk --release
-      
-      - name: Upload APK artifact
+          flutter-version: '3.24.0'
+          channel: 'stable'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Flutter deps
+        run: |
+          cd app
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build Release APK
+        run: |
+          cd app
+          flutter build apk --release
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ludo-room-apk
