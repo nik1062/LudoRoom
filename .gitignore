@@ -1,0 +1,9 @@
+﻿stitch_ludo_room_ui/
+docs/
+screens/
+screen-ui/
+ui/
+node_modules/
+.env
+build/
+.dart_tool/
