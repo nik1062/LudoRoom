@@ -66,6 +66,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _openEmailSheet() {
+    final TextEditingController nameCtrl = TextEditingController();
     final TextEditingController emailCtrl = TextEditingController();
     final TextEditingController passCtrl = TextEditingController();
     bool register = false;
@@ -99,6 +100,19 @@ class _AuthScreenState extends State<AuthScreen> {
                     style: Theme.of(ctx).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 16),
+                  if (register) ...<Widget>[
+                    TextField(
+                      controller: nameCtrl,
+                      maxLength: 18,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(
+                        hintText: 'Playing name',
+                        prefixIcon: Icon(Icons.badge_outlined),
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(
                     controller: emailCtrl,
                     keyboardType: TextInputType.emailAddress,
@@ -135,6 +149,11 @@ class _AuthScreenState extends State<AuthScreen> {
                               password: passCtrl.text,
                               register: register,
                             );
+                            if (ok &&
+                                register &&
+                                nameCtrl.text.trim().isNotEmpty) {
+                              await _app.updateName(nameCtrl.text.trim());
+                            }
                             if (ok && ctx.mounted) {
                               Navigator.of(ctx).pop();
                             } else if (!ok &&

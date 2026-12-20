@@ -244,6 +244,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         name: _app.name,
                         seat: _app.avatarSeat,
                         size: 46,
+                        avatarId: _app.avatarId,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
