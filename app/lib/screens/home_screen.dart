@@ -1,6 +1,13 @@
 ﻿import 'package:flutter/material.dart';
-import 'package:ludo_room/state/game_controller.dart';
+import 'package:ludo_room/screens/create_join_screen.dart';
+import 'package:ludo_room/screens/game_over_screen.dart';
 import 'package:ludo_room/screens/game_screen.dart';
+import 'package:ludo_room/screens/leaderboard_screen.dart';
+import 'package:ludo_room/screens/settings_screen.dart';
+import 'package:ludo_room/state/app_state.dart';
+import 'package:ludo_room/state/game_controller.dart';
+import 'package:ludo_room/theme/app_theme.dart';
+import 'package:ludo_room/widgets/player_pill.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -10,68 +17,631 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _playOffline = true;
   final GameController _controller = GameController.instance;
-  bool _justCreatedRoom = false;
+  final AppState _app = AppState.instance;
 
   @override
   void initState() {
     super.initState();
-    // Check if we already have a game room
-    _checkRoomState();
+    _controller.addListener(_onChanged);
+    _app.addListener(_onChanged);
   }
 
-  void _checkRoomState() {
-    final controller = GameController.instance;
-    if (controller.room != null && controller.room!.isPlaying) {
-      setState(() => _playOffline = false);
+  @override
+  void dispose() {
+    _controller.removeListener(_onChanged);
+    _app.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _startOffline(int players) async {
+    _app.feedbackTap();
+    final bool ok = await _controller.createRoom(players: players, online: false);
+    if (ok) {
+      await _controller.startGame();
     }
+  }
+
+  void _showOfflineSheet() {
+    _app.feedbackTap();
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'Play offline',
+                  style: Theme.of(sheetContext).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Choose how many seats to play against AI bots.',
+                  style: Theme.of(sheetContext).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _startOffline(2);
+                  },
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.button),
+                    ),
+                  ),
+                  child: const Text('2 players (you vs bot)'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          _startOffline(3);
+                        },
+                        child: const Text('3 players'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          _startOffline(4);
+                        },
+                        child: const Text('4 players'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showComingSoon(String feature) {
+    _app.feedbackTap();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$feature is coming in V2!')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final room = _controller.room;
+    if (room != null && room.isPlaying) {
+      return const GameScreen();
+    }
+    if (room != null && room.isFinished) {
+      return const GameOverScreen();
+    }
+
+    final bool dark = Theme.of(context).brightness == Brightness.dark;
+    final Color cardBg = dark ? AppColors.darkSurface : AppColors.surface;
+    final Color borderCol = dark
+        ? Colors.white12
+        : AppColors.primary.withValues(alpha: 0.08);
+
     return Scaffold(
-      appBar: AppBar(title: Text('Ludo Room')),
-      body: Center(child: _buildBody()),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  // Top Greeting + Leaderboard + Settings
+                  Row(
+                    children: <Widget>[
+                      AvatarCircle(
+                        name: _app.name,
+                        seat: _app.avatarSeat,
+                        size: 46,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Hi, ${_app.name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              '${_app.wins} wins · ${_app.gamesPlayed} games',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _HeaderIconButton(
+                        icon: Icons.emoji_events_outlined,
+                        tooltip: 'Leaderboard',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LeaderboardScreen(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _HeaderIconButton(
+                        icon: Icons.settings_outlined,
+                        tooltip: 'Settings',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SettingsScreen(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Purple Hero Card
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: <Color>[
+                          Color(0xFF7B5CF5),
+                          AppColors.primary,
+                          AppColors.primaryDark,
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: AppColors.primary.withValues(alpha: 0.30),
+                          blurRadius: 24,
+                          offset: const Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: <Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                'PLAY TOGETHER',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: AppColors.accent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.casino_rounded,
+                                size: 19,
+                                color: AppColors.primaryDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Start a room with\nyour friends',
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontSize: 25,
+                                height: 1.18,
+                              ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '4 seats · live moves · rematch forever',
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: Colors.white70),
+                        ),
+                        const SizedBox(height: 18),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: FilledButton(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const CreateJoinScreen(
+                                      startOnJoinTab: false,
+                                    ),
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: AppColors.primary,
+                                  minimumSize: const Size(0, 52),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Create room',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const CreateJoinScreen(
+                                      startOnJoinTab: true,
+                                    ),
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor:
+                                      Colors.white.withValues(alpha: 0.14),
+                                  foregroundColor: Colors.white,
+                                  side: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.45),
+                                  ),
+                                  minimumSize: const Size(0, 52),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Join with\ncode',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Play offline card
+                  InkWell(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    onTap: _showOfflineSheet,
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        border: Border.all(color: borderCol),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: AppColors.seatSoftFor(2),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.smart_toy_outlined,
+                              color: Color(0xFFD49B00),
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Play offline',
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Practice against bots — no internet needed',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: dark
+                                ? AppColors.darkMuted
+                                : AppColors.textMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 3-card stats row: Wins, Sixes, Cuts
+                  Row(
+                    children: <Widget>[
+                      _MiniStatCard(
+                        icon: Icons.emoji_events_outlined,
+                        value: '${_app.wins}',
+                        label: 'Wins',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                      ),
+                      const SizedBox(width: 10),
+                      _MiniStatCard(
+                        icon: Icons.casino_outlined,
+                        value: '${_app.sixes}',
+                        label: 'Sixes',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                      ),
+                      const SizedBox(width: 10),
+                      _MiniStatCard(
+                        icon: Icons.content_cut_rounded,
+                        value: '${_app.kills}',
+                        label: 'Cuts',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Coming in V2
+                  Text(
+                    'Coming in V2',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: <Widget>[
+                      _V2Card(
+                        icon: Icons.mic_none_rounded,
+                        label: 'Voice',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                        onTap: () => _showComingSoon('Voice chat'),
+                      ),
+                      const SizedBox(width: 10),
+                      _V2Card(
+                        icon: Icons.videocam_outlined,
+                        label: 'Video',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                        onTap: () => _showComingSoon('Video chat'),
+                      ),
+                      const SizedBox(width: 10),
+                      _V2Card(
+                        icon: Icons.music_note_rounded,
+                        label: 'Music DJ',
+                        cardBg: cardBg,
+                        borderColor: borderCol,
+                        onTap: () => _showComingSoon('Music DJ'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Footer
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Icon(
+                        Icons.visibility_off_outlined,
+                        size: 15,
+                        color: dark ? AppColors.darkMuted : AppColors.textMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Private rooms only · invite with a code',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
+}
 
-  Widget _buildBody() {
-    // If already in a game, show GameScreen
-    if (_playOffline == false && _justCreatedRoom) {
-      return GameScreen();
-    }
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.cardBg,
+    required this.borderColor,
+    required this.onTap,
+  });
 
-    // Check room state each time we build
-    if (GameController.instance.room != null &&
-        GameController.instance.room!.isPlaying) {
-      return GameScreen();
-    }
+  final IconData icon;
+  final String tooltip;
+  final Color cardBg;
+  final Color borderColor;
+  final VoidCallback onTap;
 
-    // Build based on _playOffline state
-    if (_playOffline) {
-      return _buildWaiting();
-    }
-    return _buildTwoPlayer();
-  }
-
-  Widget _buildWaiting() {
-    return ElevatedButton(
-      onPressed: () {
-        setState(() => _playOffline = false);
-      },
-      child: const Text('Play offline'),
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Icon(icon, color: AppColors.primary, size: 22),
+        ),
+      ),
     );
   }
+}
 
-  Widget _buildTwoPlayer() {
-    return FilledButton(
-      onPressed: () async {
-        await _controller.createRoom(players: 2, online: false);
-        await _controller.startGame();
-        setState(() => _justCreatedRoom = true);
-      },
-      child: const Text('2 players (you vs bot)'),
+class _MiniStatCard extends StatelessWidget {
+  const _MiniStatCard({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.cardBg,
+    required this.borderColor,
+  });
+
+  final IconData icon;
+  final String value;
+  final String label;
+  final Color cardBg;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: borderColor),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(icon, color: AppColors.primary, size: 20),
+            const SizedBox(height: 10),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 2),
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _V2Card extends StatelessWidget {
+  const _V2Card({
+    required this.icon,
+    required this.label,
+    required this.cardBg,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color cardBg;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            children: <Widget>[
+              Icon(icon, color: AppColors.textMuted, size: 22),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.seatSoftFor(2),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'V2',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

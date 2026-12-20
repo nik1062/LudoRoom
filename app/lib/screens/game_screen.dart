@@ -1,23 +1,14 @@
-﻿import 'dart:async';
-
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:ludo_room/models/room_state.dart';
 import 'package:ludo_room/screens/chat_screen.dart';
-import 'package:ludo_room/state/app_state.dart';
+import 'package:ludo_room/screens/game_over_screen.dart';
 import 'package:ludo_room/state/game_controller.dart';
+import 'package:ludo_room/theme/app_theme.dart';
 import 'package:ludo_room/widgets/dice_widget.dart';
 import 'package:ludo_room/widgets/ludo_board.dart';
+import 'package:ludo_room/widgets/player_pill.dart';
 
-/// Main game screen — 9‑screen MVP.
-/// Becomes the home of MaterialApp after
-/// [GameController.createRoom(players: 2, online: false)] +
-/// [GameController.startGame()].
-///
-/// Widget tree (minimal, no unnecessary rebuilds):
-///   LudoBoard | DiceWidget
-///   IconButton(chat)
-///   ChatPanel slide‑over (right, 150 ms)
-///
-/// Board rebuilds only when gameState changes, not on every chat message.
+/// Main game screen — board, player turn header, dice, and slide-over chat.
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
 
@@ -25,128 +16,194 @@ class GameScreen extends StatefulWidget {
   State<GameScreen> createState() => _GameScreenState();
 }
 
-class _GameScreenState extends State<GameScreen>
-    with SingleTickerProviderStateMixin {
-  late GameController _controller;
-  late AppState _app;
-  Timer? _reconnectTimer;
-  bool _isInitialized = false;
+class _GameScreenState extends State<GameScreen> {
+  final GameController _controller = GameController.instance;
   bool _isChatOpen = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = GameController.instance;
-    _app = AppState.instance;
-    // Listen for room changes so we can dispose / reconnect cleanly
     _controller.addListener(_onControllerChanged);
-    // Auto‑reconnect after ~10 s drop with same roomId + uid
-    _reconnectTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (_controller.room == null && _app.signedIn) {
-        // Try re‑joining the last known room
-        // Note: rejoinRoom may not exist in all versions; skipping for now
-      }
-    });
-    _initialize();
   }
 
   void _onControllerChanged() {
-    // Called when room, turn, dice, or chat changes.
-    // We intentionally do NOT rebuild the board for chat messages;
-    // ChatPanel lives in its own store.
-    setState(() {});
-  }
-
-  Future<void> _initialize() async {
-    // If already in a game, no‑op; the will-pop-scope handles navigation.
-    if (_isInitialized) return;
-    _isInitialized = true;
-    // Ensure we have a room — layout smoke test expects this screen to
-    // be up and find.byType(DiceWidget) to find one widget after
-    // createRoom + startGame.
-    if (_controller.room == null) {
-      // Do not auto‑create here; the HomeScreen path handles it.
-      // The test just needs the screen to be usable.
-    }
-    // No need for notifyListeners() here since we're not extending ChangeNotifier
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _reconnectTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     super.dispose();
   }
 
-  // -------------------------------------------------------------------
-  // Input handling
-  // -------------------------------------------------------------------
+  void _rollDice() => _controller.roll();
 
-  /// Called when the dice widget is tapped.
-  void _rollDice() {
-    _controller.roll();
-  }
+  void _openChat() => setState(() => _isChatOpen = true);
 
-  /// Called when the chat icon is tapped — opens the slide‑over panel.
-  void _openChat() {
-    setState(() => _isChatOpen = true);
-  }
-
-  /// Called when the dimmed background behind the chat panel is tapped.
   void _closeChat() {
     _controller.pendingChat.value = 0;
     setState(() => _isChatOpen = false);
   }
 
-  // -------------------------------------------------------------------
-  // Widget build
-  // -------------------------------------------------------------------
-
   @override
   Widget build(BuildContext context) {
-    final room = _controller.room;
-    final isMyTurn = room != null && _controller.isMyTurn;
+    final RoomState? room = _controller.room;
+    if (room != null && room.isFinished) {
+      return const GameOverScreen();
+    }
+
+    final bool isMyTurn = room != null && _controller.isMyTurn;
+    final RoomPlayer? activePlayer = room?.turnPlayer;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ludo Room'),
-        // Chat icon button — opens the slide‑over panel
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.chat_bubble_outline),
-            tooltip: 'Chat',
-            onPressed: _openChat,
+        title: Text(room != null ? 'Room ${room.code}' : 'Ludo Room'),
+        leading: room != null
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: 'Leave Match',
+                onPressed: () async {
+                  await _controller.leaveRoom();
+                  if (context.mounted) Navigator.of(context).maybePop();
+                },
+              )
+            : null,
+        actions: <Widget>[
+          ValueListenableBuilder<int>(
+            valueListenable: _controller.pendingChat,
+            builder: (BuildContext context, int unread, Widget? _) {
+              return IconButton(
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.chat_bubble_outline),
+                ),
+                tooltip: 'Chat',
+                onPressed: _openChat,
+              );
+            },
           ),
         ],
       ),
       body: Stack(
-        children: [
-          // --- Ludo Board ---
+        children: <Widget>[
           if (room != null)
-            LudoBoard(
-              room: room,
-              movable: _controller.movableTokens,
-              turnSeat: room.turnSeat,
-              onTokenTap: (int index) {
-                // Handle token tap — try to move the token
-                // Only allow on player's turn, dice must have been rolled, etc.
-                if (isMyTurn && room.dice != null) {
-                  _controller.moveToken(index);
-                }
-              },
-            ),
-          // --- Dice Widget ---
-          if (room != null)
-            Positioned(
-              bottom: 24,
-              left: 24,
-              child: DiceWidget(
-                value: room.dice,
-                onTap: _rollDice,
-                rolling: _controller.rolling,
-                enabled: isMyTurn && !(_controller.room?.awaitingMove ?? false),
+            SafeArea(
+              child: Column(
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.seatSoftFor(room.turnSeat),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppColors.seat(room.turnSeat),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          if (activePlayer != null) ...<Widget>[
+                            AvatarCircle(
+                              name: activePlayer.name,
+                              seat: activePlayer.seat,
+                              size: 32,
+                              showBadge: activePlayer.bot,
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Text(
+                              isMyTurn
+                                  ? (room.awaitingMove
+                                      ? 'Your turn — tap a highlighted token'
+                                      : 'Your turn — tap the dice!')
+                                  : "${activePlayer?.name ?? 'Player'}'s turn",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(color: AppColors.textPrimary),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.seat(room.turnSeat),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${_controller.secondsLeft}s',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: LudoBoard(
+                          room: room,
+                          movable: _controller.movableTokens,
+                          turnSeat: room.turnSeat,
+                          onTokenTap: (int index) {
+                            if (isMyTurn && room.dice != null) {
+                              _controller.moveToken(index);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                    child: Row(
+                      children: <Widget>[
+                        DiceWidget(
+                          value: room.dice,
+                          onTap: _rollDice,
+                          rolling: _controller.rolling,
+                          enabled: isMyTurn && !room.awaitingMove,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: room.players.map((RoomPlayer p) {
+                              return PlayerPill(
+                                player: p,
+                                tokens: room.tokens[p.seat],
+                                active: room.turnSeat == p.seat,
+                                compact: true,
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ),
+            )
+          else
+            const Center(child: Text('No active match')),
           if (_isChatOpen)
             Positioned.fill(
               child: GestureDetector(
@@ -155,7 +212,6 @@ class _GameScreenState extends State<GameScreen>
                 child: const ColoredBox(color: Colors.black26),
               ),
             ),
-          // --- Chat Panel (slide‑over on right) ---
           ChatPanel(
             controller: _controller,
             onClose: _closeChat,
