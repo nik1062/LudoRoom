@@ -60,51 +60,61 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Text(
-                  'Play offline',
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
+                  'Play on this phone',
+                  style: Theme.of(sheetContext).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Choose how many seats to play against AI bots.',
+                  'You + smart bots. Great for learning the board or playing offline.',
                   style: Theme.of(sheetContext).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
+                OutlinedButton.icon(
                   onPressed: () {
                     Navigator.of(sheetContext).pop();
                     _startOffline(2);
                   },
-                  style: FilledButton.styleFrom(
+                  icon: const Icon(Icons.smart_toy_outlined),
+                  label: const Text('2 players (you vs bot)'),
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 50),
+                    side: const BorderSide(color: AppColors.primary, width: 1.4),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadii.button),
                     ),
                   ),
-                  child: const Text('2 players (you vs bot)'),
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _startOffline(3);
-                        },
-                        child: const Text('3 players'),
-                      ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _startOffline(3);
+                  },
+                  icon: const Icon(Icons.smart_toy_outlined),
+                  label: const Text('3 players (you + 2 bots)'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    side: const BorderSide(color: AppColors.primary, width: 1.4),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.button),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _startOffline(4);
-                        },
-                        child: const Text('4 players'),
-                      ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    _startOffline(4);
+                  },
+                  icon: const Icon(Icons.smart_toy_outlined),
+                  label: const Text('4 players (you + 3 bots)'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 50),
+                    backgroundColor: AppColors.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.button),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),

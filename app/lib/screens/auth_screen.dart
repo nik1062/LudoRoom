@@ -1,7 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/theme/app_theme.dart';
-import 'package:ludo_room/widgets/app_button.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -11,249 +10,488 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _nameController = TextEditingController();
-  bool _showEmailForm = false;
-  bool _createAccount = false;
-  bool _obscurePassword = true;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    _nameController.dispose();
-    super.dispose();
-  }
+  final AppState _app = AppState.instance;
 
   void _openGuestDialog() {
-    final AppState app = AppState.instance;
     final TextEditingController controller = TextEditingController(
-      text: app.name.isNotEmpty && app.name != 'Guest' ? app.name : 'Player',
+      text: _app.name.isNotEmpty && _app.name != 'Guest' ? _app.name : 'Player',
     );
     showDialog<void>(
       context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('What should we call you?'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'Your name'),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              app.signInGuest(displayName: controller.text);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setDialogState) {
+            return AlertDialog(
+              title: const Text('What should we call you?'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    maxLength: 18,
+                    textCapitalization: TextCapitalization.words,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Nickname',
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${controller.text.length}/18',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(dialogContext).pop();
+                    _app.signInGuest(displayName: controller.text);
+                  },
+                  child: const Text('Continue'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
-  Future<void> _submitEmail() async {
-    final AppState app = AppState.instance;
-    final bool ok = await app.signInEmail(
-      email: _emailController.text,
-      password: _passwordController.text,
-      register: _createAccount,
+  void _openEmailSheet() {
+    final TextEditingController emailCtrl = TextEditingController();
+    final TextEditingController passCtrl = TextEditingController();
+    bool register = false;
+    bool obscure = true;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                4,
+                24,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    register ? 'Create account' : 'Welcome back',
+                    style: Theme.of(ctx).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sign in to keep your wins and sixes.',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      hintText: 'Email',
+                      prefixIcon: Icon(Icons.alternate_email_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passCtrl,
+                    obscureText: obscure,
+                    decoration: InputDecoration(
+                      hintText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscure
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () =>
+                            setSheetState(() => obscure = !obscure),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _app.busy
+                        ? null
+                        : () async {
+                            final bool ok = await _app.signInEmail(
+                              email: emailCtrl.text,
+                              password: passCtrl.text,
+                              register: register,
+                            );
+                            if (ok && ctx.mounted) {
+                              Navigator.of(ctx).pop();
+                            } else if (!ok &&
+                                mounted &&
+                                _app.lastError != null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(_app.lastError!)),
+                              );
+                            }
+                          },
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(double.infinity, 52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.button),
+                      ),
+                    ),
+                    child: Text(register ? 'Create account' : 'Sign in'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () =>
+                        setSheetState(() => register = !register),
+                    child: Text(
+                      register
+                          ? 'Already have an account? Sign in'
+                          : 'New here? Create an account',
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
-    if (ok && _createAccount && _nameController.text.trim().isNotEmpty) {
-      await app.updateName(_nameController.text.trim());
-    }
-    if (!ok && mounted && app.lastError != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(app.lastError!)),
-      );
-    }
   }
 
   Future<void> _submitGoogle() async {
-    final AppState app = AppState.instance;
-    final bool ok = await app.signInGoogle();
-    if (!ok && mounted && app.lastError != null) {
+    final bool ok = await _app.signInGoogle();
+    if (!ok && mounted && _app.lastError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(app.lastError!)),
+        SnackBar(content: Text(_app.lastError!)),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final AppState app = AppState.instance;
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
-
     return ListenableBuilder(
-      listenable: app,
+      listenable: _app,
       builder: (BuildContext context, Widget? _) {
+        final bool dark = Theme.of(context).brightness == Brightness.dark;
         return Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 20,
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  Color(0xFF7B5CF5),
+                  Color(0xFF8B73FA),
+                  Color(0xFFA997FC),
+                ],
+              ),
+            ),
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  top: -60,
+                  right: -50,
+                  child: Container(
+                    width: 220,
+                    height: 220,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
                 ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Container(
-                        width: 88,
-                        height: 88,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: <Color>[
-                              AppColors.primary,
-                              AppColors.primaryDark,
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(26),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.35),
-                              blurRadius: 24,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.casino_rounded,
-                          size: 46,
-                          color: AppColors.accent,
-                        ),
+                SafeArea(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 20,
                       ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Ludo Room',
-                        style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                              color: dark ? AppColors.darkText : AppColors.primary,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Play with friends online or challenge smart bots offline.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: dark
-                                  ? AppColors.darkMuted
-                                  : AppColors.textMuted,
-                            ),
-                      ),
-                      const SizedBox(height: 28),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              AppButton(
-                                label: 'Play as guest',
-                                icon: Icons.person_outline_rounded,
-                                loading: app.busy,
-                                onPressed: app.busy ? null : _openGuestDialog,
-                              ),
-                              const SizedBox(height: 12),
-                              AppButton(
-                                label: 'Continue with Google',
-                                icon: Icons.g_mobiledata_rounded,
-                                variant: AppButtonVariant.secondary,
-                                loading: app.busy,
-                                onPressed: app.busy ? null : _submitGoogle,
-                              ),
-                              const SizedBox(height: 12),
-                              TextButton(
-                                onPressed: () => setState(
-                                  () => _showEmailForm = !_showEmailForm,
-                                ),
-                                child: Text(
-                                  _showEmailForm
-                                      ? 'Hide Email Sign-In'
-                                      : 'Sign in with Email & Password',
-                                ),
-                              ),
-                              if (_showEmailForm) ...<Widget>[
-                                const Divider(height: 24),
-                                if (_createAccount) ...<Widget>[
-                                  TextField(
-                                    controller: _nameController,
-                                    textCapitalization: TextCapitalization.words,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Display name',
-                                      prefixIcon: Icon(Icons.badge_outlined),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                ],
-                                TextField(
-                                  controller: _emailController,
-                                  keyboardType: TextInputType.emailAddress,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Email',
-                                    prefixIcon: Icon(Icons.email_outlined),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                TextField(
-                                  controller: _passwordController,
-                                  obscureText: _obscurePassword,
-                                  decoration: InputDecoration(
-                                    labelText: 'Password',
-                                    prefixIcon: const Icon(Icons.lock_outline),
-                                    suffixIcon: IconButton(
-                                      icon: Icon(
-                                        _obscurePassword
-                                            ? Icons.visibility_outlined
-                                            : Icons.visibility_off_outlined,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: <Widget>[
+                                Container(
+                                  width: 82,
+                                  height: 82,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(24),
+                                    boxShadow: <BoxShadow>[
+                                      BoxShadow(
+                                        color: Colors.black
+                                            .withValues(alpha: 0.14),
+                                        blurRadius: 20,
+                                        offset: const Offset(0, 8),
                                       ),
-                                      onPressed: () => setState(
-                                        () => _obscurePassword = !_obscurePassword,
-                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.casino_rounded,
+                                    size: 46,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 10,
+                                  right: 10,
+                                  child: Container(
+                                    width: 11,
+                                    height: 11,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.accent,
+                                      shape: BoxShape.circle,
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                AppButton(
-                                  label: _createAccount
-                                      ? 'Create Account'
-                                      : 'Sign In',
-                                  loading: app.busy,
-                                  onPressed: app.busy ? null : _submitEmail,
-                                ),
-                                const SizedBox(height: 8),
-                                TextButton(
-                                  onPressed: () => setState(
-                                    () => _createAccount = !_createAccount,
-                                  ),
-                                  child: Text(
-                                    _createAccount
-                                        ? 'Already have an account? Sign in'
-                                        : 'New here? Create an account',
                                   ),
                                 ),
                               ],
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 18),
+                            Text(
+                              'Ludo Room',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .displaySmall
+                                  ?.copyWith(color: Colors.white),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Private Ludo with your friends.\nNo coins, no ads, no strangers.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    height: 1.4,
+                                  ),
+                            ),
+                            const SizedBox(height: 26),
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: dark
+                                    ? AppColors.darkSurface
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(26),
+                                boxShadow: <BoxShadow>[
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.12),
+                                    blurRadius: 28,
+                                    offset: const Offset(0, 12),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  OutlinedButton.icon(
+                                    onPressed:
+                                        _app.busy ? null : _submitGoogle,
+                                    icon: const CircleAvatar(
+                                      radius: 11,
+                                      backgroundColor: Color(0xFFEAF2FF),
+                                      child: Text(
+                                        'G',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF2B6CB0),
+                                        ),
+                                      ),
+                                    ),
+                                    label: const Text('Continue with Google'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize:
+                                          const Size(double.infinity, 52),
+                                      foregroundColor: dark
+                                          ? AppColors.darkText
+                                          : AppColors.textPrimary,
+                                      side: BorderSide(
+                                        color: dark
+                                            ? Colors.white12
+                                            : Colors.black
+                                                .withValues(alpha: 0.1),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.button,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  OutlinedButton.icon(
+                                    onPressed:
+                                        _app.busy ? null : _openEmailSheet,
+                                    icon: const Icon(
+                                      Icons.mail_outline_rounded,
+                                      size: 20,
+                                    ),
+                                    label: const Text('Continue with email'),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize:
+                                          const Size(double.infinity, 52),
+                                      foregroundColor: AppColors.primary,
+                                      side: const BorderSide(
+                                        color: AppColors.primary,
+                                        width: 1.4,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.button,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    children: <Widget>[
+                                      const Expanded(child: Divider()),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        child: Text(
+                                          'or',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ),
+                                      const Expanded(child: Divider()),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                  FilledButton.icon(
+                                    onPressed:
+                                        _app.busy ? null : _openGuestDialog,
+                                    icon: const Icon(
+                                      Icons.bolt_rounded,
+                                      size: 20,
+                                    ),
+                                    label: const Text('Play as guest'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      foregroundColor: Colors.white,
+                                      minimumSize:
+                                          const Size(double.infinity, 52),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadii.button,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (!_app.firebaseReady) ...<Widget>[
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      children: <Widget>[
+                                        Icon(
+                                          Icons.wifi_off_rounded,
+                                          size: 16,
+                                          color: dark
+                                              ? AppColors.darkMuted
+                                              : AppColors.textMuted,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            'Local mode — add Firebase keys to enable cloud login',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            const Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.center,
+                              children: <Widget>[
+                                _FeaturePill(
+                                  icon: Icons.visibility_off_outlined,
+                                  label: 'Private rooms',
+                                ),
+                                _FeaturePill(
+                                  icon: Icons.bolt_rounded,
+                                  label: 'Live moves',
+                                ),
+                                _FeaturePill(
+                                  icon: Icons.replay_rounded,
+                                  label: 'Rematch',
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _FeaturePill extends StatelessWidget {
+  const _FeaturePill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 13, color: Colors.white),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
