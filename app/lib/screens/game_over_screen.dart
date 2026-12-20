@@ -132,7 +132,9 @@ class _GameOverScreenState extends State<GameOverScreen>
                               showBadge: p.bot,
                             ),
                             title: Text(p.name),
-                            subtitle: Text(AppColors.seatNames[p.seat % 4]),
+                            subtitle: Text(
+                              '${AppColors.seatNames[p.seat % 4]} • ${_controller.roomWinsForSeat(p.seat)} wins • ${_controller.killsForSeat(p.seat)} cuts',
+                            ),
                             trailing: Text(
                               '#${i + 1}',
                               style: Theme.of(context)

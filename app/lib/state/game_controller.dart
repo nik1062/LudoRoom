@@ -61,6 +61,7 @@ class GameController extends ChangeNotifier {
   int _sixStreakSeat = -1;
   List<int> _sixesBySeat = <int>[0, 0, 0, 0];
   List<int> _killsBySeat = <int>[0, 0, 0, 0];
+  final Map<int, int> _roomWinsBySeat = <int, int>{};
   List<String> _log = <String>[];
 
   RoomState? get room => _room;
@@ -109,6 +110,15 @@ class GameController extends ChangeNotifier {
 
   Set<int> get movableTokens =>
       legalMoves.map((MoveOption m) => m.tokenIndex).toSet();
+
+  int roomWinsForSeat(int seat) => _roomWinsBySeat[seat] ?? 0;
+
+  int killsForSeat(int seat) =>
+      (seat >= 0 && seat < _killsBySeat.length) ? _killsBySeat[seat] : 0;
+
+  bool get isLocalPassAndPlay =>
+      !isOnline &&
+      (_room?.players.where((RoomPlayer p) => !p.bot).length ?? 0) > 1;
 
   List<String> get log => List<String>.unmodifiable(_log);
 
@@ -214,6 +224,7 @@ class GameController extends ChangeNotifier {
     _sixStreakSeat = -1;
     _sixesBySeat = <int>[0, 0, 0, 0];
     _killsBySeat = <int>[0, 0, 0, 0];
+    _roomWinsBySeat.clear();
 
     if (online) {
       Map<String, dynamic> reply = <String, dynamic>{
@@ -327,6 +338,7 @@ class GameController extends ChangeNotifier {
     _sixStreakSeat = -1;
     _sixesBySeat = <int>[0, 0, 0, 0];
     _killsBySeat = <int>[0, 0, 0, 0];
+    _roomWinsBySeat.clear();
 
     if (!online) {
       _setError('Joining a room needs the game server. Play offline instead.');
@@ -788,6 +800,7 @@ class GameController extends ChangeNotifier {
       tokens: tokens,
     );
     final List<int> ranking = finished.ranking(winnerSeat: winnerSeat);
+    _roomWinsBySeat[winnerSeat] = (_roomWinsBySeat[winnerSeat] ?? 0) + 1;
     _addLog('${_nameOf(winnerSeat)} wins the game');
     _room = r.copyWith(
       status: 'finished',
@@ -931,6 +944,7 @@ class GameController extends ChangeNotifier {
     _sixStreakSeat = -1;
     _sixesBySeat = <int>[0, 0, 0, 0];
     _killsBySeat = <int>[0, 0, 0, 0];
+    _roomWinsBySeat.clear();
     _log = <String>['Rematch started'];
     _room = r.copyWith(
       status: 'playing',
@@ -1005,6 +1019,10 @@ class GameController extends ChangeNotifier {
     }
     if (state.isFinished && (previous == null || !previous.isFinished)) {
       _secondsLeft = 0;
+      if (state.winnerSeat != null) {
+        final int w = state.winnerSeat!;
+        _roomWinsBySeat[w] = (_roomWinsBySeat[w] ?? 0) + 1;
+      }
       _recordStats(state.winnerSeat ?? -1);
     }
     if (state.isPlaying) {
