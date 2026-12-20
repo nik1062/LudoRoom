@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:ludo_room/models/room_state.dart';
@@ -330,27 +330,27 @@ class _GameScreenState extends State<GameScreen> {
                       child: Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+                            horizontal: 4,
+                            vertical: 2,
                           ),
                           child: Container(
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(18),
                               border: Border.all(
                                 color: AppColors.accent,
-                                width: 2.5,
+                                width: 2,
                               ),
                               boxShadow: <BoxShadow>[
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.35),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
                                 ),
                               ],
                             ),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(16),
                               child: LudoBoard(
                                 room: room,
                                 movable: _controller.movableTokens,

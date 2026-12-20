@@ -728,7 +728,6 @@ class LudoBoardPainter extends CustomPainter {
         box.height * cell,
       );
       final Color color = AppColors.seat(seat);
-      final bool active = room.seats.contains(seat);
 
       final RRect outer = RRect.fromRectAndRadius(
         baseRect,
@@ -736,7 +735,7 @@ class LudoBoardPainter extends CustomPainter {
       );
       canvas.drawRRect(
         outer,
-        Paint()..color = color.withValues(alpha: active ? 0.96 : 0.65),
+        Paint()..color = color.withValues(alpha: 0.96),
       );
       canvas.drawRRect(
         outer,
@@ -757,7 +756,7 @@ class LudoBoardPainter extends CustomPainter {
         canvas.drawCircle(
           slot,
           cell * 0.44,
-          Paint()..color = color.withValues(alpha: active ? 0.95 : 0.6),
+          Paint()..color = color.withValues(alpha: 0.95),
         );
       }
     }
@@ -780,7 +779,7 @@ class LudoBoardPainter extends CustomPainter {
 
       Color fill = Colors.white;
       Color stroke = _gridLine;
-      if (startSeat != null && room.seats.contains(startSeat)) {
+      if (startSeat != null) {
         fill = AppColors.seat(startSeat).withValues(alpha: 0.22);
         stroke = AppColors.seat(startSeat).withValues(alpha: 0.8);
       }
@@ -821,7 +820,6 @@ class LudoBoardPainter extends CustomPainter {
 
   void _paintHomeColumns(Canvas canvas) {
     for (int seat = 0; seat < 4; seat++) {
-      if (!room.seats.contains(seat)) continue;
       final Color color = AppColors.seat(seat);
       final List<Offset> column = BoardGeometry.homeColumns[seat];
       for (final Offset coord in column) {
