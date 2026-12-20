@@ -33,6 +33,44 @@ class _LobbyScreenState extends State<LobbyScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _confirmQuitRoom() async {
+    final bool? quit = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Quit Room?'),
+        content: const Text('Do you want to leave this room?'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('No'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Yes'),
+          ),
+        ],
+      ),
+    );
+    if (quit == true) {
+      await _controller.leaveRoom();
+      if (mounted) Navigator.of(context).maybePop();
+    }
+  }
+
+  void _copyInvite(RoomState room) {
+    Clipboard.setData(
+      ClipboardData(
+        text: 'Join my Ludo Room! Room Code: ${room.code}',
+      ),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Invite copied! Share code ${room.code} with friends.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final RoomState? room = _controller.room;
@@ -42,18 +80,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Room Lobby'),
-        actions: <Widget>[
-          if (room != null)
-            IconButton(
-              icon: const Icon(Icons.logout_rounded),
-              tooltip: 'Leave Room',
-              onPressed: () async {
-                await _controller.leaveRoom();
-                if (context.mounted) Navigator.of(context).pop();
-              },
-            ),
-        ],
+        title: Text(_controller.isOnline ? 'ONLINE MULTIPLAYER' : 'ROOM LOBBY'),
+        leading: room != null
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: _confirmQuitRoom,
+              )
+            : null,
       ),
       body: room == null
           ? Center(
@@ -99,93 +132,145 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         ),
                         borderRadius: BorderRadius.circular(AppRadii.card),
                       ),
-                      child: Row(
+                      child: Column(
                         children: <Widget>[
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                const Text(
-                                  'ROOM CODE',
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 1.5,
-                                  ),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    const Text(
+                                      'ROOM CODE',
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 1.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      room.code,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 4,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  room.code,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 4,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                              IconButton.filledTonal(
+                                onPressed: () => _copyInvite(room),
+                                icon: const Icon(Icons.share_rounded),
+                                tooltip: 'Share room code',
+                              ),
+                            ],
                           ),
-                          IconButton.filledTonal(
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: room.code));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Room code copied!'),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.copy_rounded),
-                            tooltip: 'Copy code',
+                          const SizedBox(height: 8),
+                          const Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Share this room code with friends and ask them to join',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'VS',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                     Text(
                       'Players (${room.players.length}/4)',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 12),
-                    ...room.players.map((RoomPlayer player) {
-                      final bool isHostSeat = player.uid == room.hostId;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Card(
-                          child: ListTile(
-                            leading: AvatarCircle(
-                              name: player.name,
-                              seat: player.seat,
-                              showBadge: player.bot,
-                            ),
-                            title: Text(
-                              player.name,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            subtitle: Text(
-                              isHostSeat
-                                  ? 'Host • ${AppColors.seatNames[player.seat % 4]}'
-                                  : (player.bot
-                                      ? 'AI Bot • ${AppColors.seatNames[player.seat % 4]}'
-                                      : AppColors.seatNames[player.seat % 4]),
-                            ),
-                            trailing: Chip(
-                              label: Text(
-                                player.ready ? 'Ready' : 'Waiting',
-                                style: TextStyle(
-                                  color: player.ready
-                                      ? AppColors.success
-                                      : AppColors.textMuted,
-                                  fontWeight: FontWeight.w600,
+                    ...List<Widget>.generate(4, (int idx) {
+                      if (idx < room.players.length) {
+                        final RoomPlayer player = room.players[idx];
+                        final bool isHostSeat = player.uid == room.hostId;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Card(
+                            child: ListTile(
+                              leading: AvatarCircle(
+                                name: player.name,
+                                seat: player.seat,
+                                showBadge: player.bot,
+                              ),
+                              title: Text(
+                                player.name,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              subtitle: Text(
+                                isHostSeat
+                                    ? 'Host • ${AppColors.seatNames[player.seat % 4]}'
+                                    : (player.bot
+                                        ? 'AI Bot • ${AppColors.seatNames[player.seat % 4]}'
+                                        : AppColors.seatNames[player.seat % 4]),
+                              ),
+                              trailing: Chip(
+                                label: Text(
+                                  player.ready ? 'Ready' : 'Waiting',
+                                  style: TextStyle(
+                                    color: player.ready
+                                        ? AppColors.success
+                                        : AppColors.textMuted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: AppColors.primarySoft,
+                              child: const Icon(
+                                Icons.person_add_alt_1_rounded,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            title: const Text('Empty seat'),
+                            subtitle: const Text('Tap to copy invite code'),
+                            trailing: const Icon(
+                              Icons.add_circle_outline_rounded,
+                              color: AppColors.primary,
+                            ),
+                            onTap: () => _copyInvite(room),
+                          ),
                         ),
                       );
                     }),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     if (_controller.isHost &&
                         room.players.length < 4) ...<Widget>[
                       AppButton(

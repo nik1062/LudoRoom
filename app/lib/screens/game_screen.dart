@@ -2,6 +2,7 @@
 import 'package:ludo_room/models/room_state.dart';
 import 'package:ludo_room/screens/chat_screen.dart';
 import 'package:ludo_room/screens/game_over_screen.dart';
+import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/state/game_controller.dart';
 import 'package:ludo_room/theme/app_theme.dart';
 import 'package:ludo_room/widgets/dice_widget.dart';
@@ -17,6 +18,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   final GameController _controller = GameController.instance;
+  final AppState _app = AppState.instance;
   bool _isChatOpen = false;
 
   @override
@@ -47,22 +49,62 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _confirmLeave() async {
     final bool? leave = await showDialog<bool>(
       context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Leave the game?'),
-        content: const Text(
-          'Your seat stays reserved for 30 seconds so you can reconnect. The game continues without you after that.',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Keep playing'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Leave'),
-          ),
-        ],
+      builder: (BuildContext ctx) => StatefulBuilder(
+        builder: (BuildContext dCtx, StateSetter setDState) {
+          return AlertDialog(
+            title: const Text('QUIT GAME?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Text('Your opponent will win if you quit!'),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    IconButton.outlined(
+                      onPressed: () {
+                        _app.setSound(!_app.soundOn);
+                        setDState(() {});
+                      },
+                      icon: Icon(
+                        _app.soundOn
+                            ? Icons.volume_up_rounded
+                            : Icons.volume_off_rounded,
+                        color: AppColors.primary,
+                      ),
+                      tooltip: 'Sound',
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton.outlined(
+                      onPressed: () {
+                        _app.setHaptics(!_app.hapticsOn);
+                        setDState(() {});
+                      },
+                      icon: Icon(
+                        _app.hapticsOn
+                            ? Icons.vibration_rounded
+                            : Icons.mobile_off_rounded,
+                        color: AppColors.primary,
+                      ),
+                      tooltip: 'Haptics',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop(false),
+                child: const Text('No'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dCtx).pop(true),
+                style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                child: const Text('Yes'),
+              ),
+            ],
+          );
+        },
       ),
     );
     if (leave == true) {
@@ -150,7 +192,6 @@ class _GameScreenState extends State<GameScreen> {
       return const GameOverScreen();
     }
 
-    final bool dark = Theme.of(context).brightness == Brightness.dark;
     final bool isMyTurn = room != null && _controller.isMyTurn;
     final RoomPlayer? activePlayer = room?.turnPlayer;
     final String latestLog = _controller.log.isNotEmpty
@@ -158,268 +199,348 @@ class _GameScreenState extends State<GameScreen> {
         : '${activePlayer?.name ?? 'Player'} starts!';
 
     return Scaffold(
-      body: Stack(
-        children: <Widget>[
-          if (room != null)
-            SafeArea(
-              child: Column(
-                children: <Widget>[
-                  // Top Bar
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                    child: Row(
-                      children: <Widget>[
-                        IconButton(
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          tooltip: 'Leave Match',
-                          onPressed: _confirmLeave,
-                        ),
-                        Expanded(
-                          child: Column(
-                            children: <Widget>[
-                              Text(
-                                room.code,
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              Text(
-                                '${room.playerCount} players · ${_controller.isOnline ? 'online' : 'offline'}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        _TimerRing(
-                          seconds: _controller.secondsLeft,
-                          color: AppColors.seat(room.turnSeat),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.help_outline_rounded),
-                          tooltip: 'How to play',
-                          onPressed: _showHowToPlay,
-                        ),
-                        ValueListenableBuilder<int>(
-                          valueListenable: _controller.pendingChat,
-                          builder: (BuildContext _, int unread, Widget? _) {
-                            return IconButton(
-                              icon: Badge(
-                                isLabelVisible: unread > 0,
-                                label: Text('$unread'),
-                                child: const Icon(Icons.chat_bubble_outline),
-                              ),
-                              tooltip: 'Chat',
-                              onPressed: _openChat,
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Player Pills Row
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Row(
-                      children: room.players.map((RoomPlayer p) {
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 3),
-                            child: PlayerPill(
-                              player: p,
-                              tokens: room.tokens[p.seat],
-                              active: room.turnSeat == p.seat,
-                              compact: true,
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  // Ludo Board
-                  Expanded(
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppColors.primary,
-                              width: 2.5,
-                            ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: LudoBoard(
-                              room: room,
-                              movable: _controller.movableTokens,
-                              turnSeat: room.turnSeat,
-                              onTokenTap: (int index) {
-                                if (isMyTurn && room.dice != null) {
-                                  _controller.moveToken(index);
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // Turn + Dice Card
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark ? AppColors.darkSurface : Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: dark
-                              ? Colors.white12
-                              : AppColors.primary.withValues(alpha: 0.08),
-                        ),
-                      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0xFF0E2556),
+              Color(0xFF15367A),
+              Color(0xFF0B1D44),
+            ],
+          ),
+        ),
+        child: Stack(
+          children: <Widget>[
+            if (room != null)
+              SafeArea(
+                child: Column(
+                  children: <Widget>[
+                    // Top Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                       child: Row(
                         children: <Widget>[
+                          IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                            ),
+                            tooltip: 'Leave Match',
+                            onPressed: _confirmLeave,
+                          ),
                           Expanded(
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    Container(
-                                      width: 9,
-                                      height: 9,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.seat(room.turnSeat),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Text(
-                                        isMyTurn
-                                            ? 'Your turn'
-                                            : "${activePlayer?.name ?? 'Player'}'s turn",
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
                                 Text(
-                                  isMyTurn
-                                      ? (room.awaitingMove
-                                          ? 'Tap a glowing token to move'
-                                          : 'Tap the dice to roll (30s turn timer)')
-                                      : 'Waiting for move...',
-                                  style: Theme.of(context).textTheme.bodySmall,
+                                  room.code,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleLarge
+                                      ?.copyWith(color: Colors.white),
+                                ),
+                                Text(
+                                  '${room.playerCount} players · ${_controller.isOnline ? 'online' : 'offline'}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(color: Colors.white70),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          DiceWidget(
-                            value: room.dice,
-                            onTap: _rollDice,
-                            rolling: _controller.rolling,
-                            enabled: isMyTurn && !room.awaitingMove,
+                          _TimerRing(
+                            seconds: _controller.secondsLeft,
+                            color: AppColors.seat(room.turnSeat),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Status Log Pill
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF241C4D),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          const Icon(
-                            Icons.info_outline_rounded,
-                            size: 16,
-                            color: AppColors.accent,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              latestLog,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
+                          IconButton(
+                            icon: const Icon(
+                              Icons.help_outline_rounded,
+                              color: Colors.white,
                             ),
+                            tooltip: 'How to play',
+                            onPressed: _showHowToPlay,
+                          ),
+                          ValueListenableBuilder<int>(
+                            valueListenable: _controller.pendingChat,
+                            builder: (BuildContext _, int unread, Widget? _) {
+                              return IconButton(
+                                icon: Badge(
+                                  isLabelVisible: unread > 0,
+                                  label: Text('$unread'),
+                                  child: const Icon(
+                                    Icons.chat_bubble_outline,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                tooltip: 'Chat',
+                                onPressed: _openChat,
+                              );
+                            },
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  // Quick Emoji + Chat Bar
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        ...<String>['😂', '👍', '🎲', '🔥'].map((String e) {
-                          return InkWell(
-                            onTap: () => _controller.sendChat(e),
-                            borderRadius: BorderRadius.circular(999),
+                    // Player Pills Row
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Row(
+                        children: room.players.map((RoomPlayer p) {
+                          return Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: PlayerPill(
+                                player: p,
+                                tokens: room.tokens[p.seat],
+                                active: room.turnSeat == p.seat,
+                                compact: true,
                               ),
-                              child: Text(e, style: const TextStyle(fontSize: 20)),
                             ),
                           );
-                        }),
-                        const SizedBox(width: 6),
-                        TextButton.icon(
-                          onPressed: _openChat,
-                          icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                          label: const Text('Chat'),
-                        ),
-                      ],
+                        }).toList(),
+                      ),
                     ),
-                  ),
-                ],
+                    // Ludo Board
+                    Expanded(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: AppColors.accent,
+                                width: 2.5,
+                              ),
+                              boxShadow: <BoxShadow>[
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              child: LudoBoard(
+                                room: room,
+                                movable: _controller.movableTokens,
+                                turnSeat: room.turnSeat,
+                                onTokenTap: (int index) {
+                                  if (isMyTurn && room.dice != null) {
+                                    _controller.moveToken(index);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Turn + Dice Card
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isMyTurn
+                                ? AppColors.accent
+                                : Colors.white.withValues(alpha: 0.18),
+                            width: isMyTurn ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Row(
+                                    children: <Widget>[
+                                      Container(
+                                        width: 9,
+                                        height: 9,
+                                        decoration: BoxDecoration(
+                                          color: AppColors.seat(room.turnSeat),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          isMyTurn
+                                              ? 'Your turn'
+                                              : "${activePlayer?.name ?? 'Player'}'s turn",
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(color: Colors.white),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    isMyTurn
+                                        ? (room.awaitingMove
+                                            ? 'Tap a glowing token to move'
+                                            : 'Tap the dice to roll (30s turn timer)')
+                                        : 'Waiting for move...',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: Colors.white70),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (isMyTurn && !room.awaitingMove)
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(begin: -4, end: 1),
+                                    duration: const Duration(milliseconds: 350),
+                                    builder: (
+                                      BuildContext _,
+                                      double dy,
+                                      Widget? child,
+                                    ) {
+                                      return Transform.translate(
+                                        offset: Offset(0, dy),
+                                        child: child,
+                                      );
+                                    },
+                                    child: const Icon(
+                                      Icons.arrow_downward_rounded,
+                                      size: 16,
+                                      color: AppColors.accent,
+                                    ),
+                                  ),
+                                DiceWidget(
+                                  value: room.dice,
+                                  onTap: _rollDice,
+                                  rolling: _controller.rolling,
+                                  enabled: isMyTurn && !room.awaitingMove,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Status Log Pill
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            const Icon(
+                              Icons.info_outline_rounded,
+                              size: 16,
+                              color: AppColors.accent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                latestLog,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Quick Emoji + Chat Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          ...<String>['😂', '👍', '🎲', '🔥'].map((String e) {
+                            return InkWell(
+                              onTap: () => _controller.sendChat(e),
+                              borderRadius: BorderRadius.circular(999),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                child: Text(
+                                  e,
+                                  style: const TextStyle(fontSize: 20),
+                                ),
+                              ),
+                            );
+                          }),
+                          const SizedBox(width: 6),
+                          TextButton.icon(
+                            onPressed: _openChat,
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(
+                              Icons.chat_bubble_outline,
+                              size: 16,
+                            ),
+                            label: const Text('Chat'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              const Center(
+                child: Text(
+                  'No active match',
+                  style: TextStyle(color: Colors.white),
+                ),
               ),
-            )
-          else
-            const Center(child: Text('No active match')),
-          if (_isChatOpen)
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _closeChat,
-                child: const ColoredBox(color: Colors.black26),
+            if (_isChatOpen)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeChat,
+                  child: const ColoredBox(color: Colors.black26),
+                ),
               ),
+            ChatPanel(
+              controller: _controller,
+              onClose: _closeChat,
+              isOpen: _isChatOpen,
             ),
-          ChatPanel(
-            controller: _controller,
-            onClose: _closeChat,
-            isOpen: _isChatOpen,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -443,11 +564,15 @@ class _TimerRing extends StatelessWidget {
             value: (seconds.clamp(0, 30)) / 30.0,
             strokeWidth: 3,
             color: color,
-            backgroundColor: color.withValues(alpha: 0.2),
+            backgroundColor: Colors.white.withValues(alpha: 0.2),
           ),
           Text(
             '$seconds',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
           ),
         ],
       ),

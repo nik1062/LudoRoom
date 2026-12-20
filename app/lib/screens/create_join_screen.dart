@@ -21,17 +21,20 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
   final AppState _app = AppState.instance;
   late bool _joinTab;
   int _players = 4;
+  bool _classicMode = true;
 
   @override
   void initState() {
     super.initState();
     _joinTab = widget.startOnJoinTab;
     _controller.addListener(_onChanged);
+    _app.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     _controller.removeListener(_onChanged);
+    _app.removeListener(_onChanged);
     _codeController.dispose();
     super.dispose();
   }
@@ -42,6 +45,7 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
 
   Future<void> _createRoom({required bool online}) async {
     _controller.clearMessages();
+    await _app.setUnlockWithSixOnly(_classicMode);
     final bool ok = await _controller.createRoom(
       players: _players,
       online: online,
@@ -165,6 +169,89 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                // Token Color + Mode Card (Ludo King inspired)
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    border: Border.all(color: borderCol),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        'Select token color & mode',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: List<Widget>.generate(4, (int seat) {
+                          final bool selected = _app.avatarSeat == seat;
+                          final Color c = AppColors.seat(seat);
+                          return GestureDetector(
+                            onTap: () => _app.setAvatarSeat(seat),
+                            child: Column(
+                              children: <Widget>[
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: c,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: selected
+                                          ? AppColors.primary
+                                          : Colors.white,
+                                      width: selected ? 3 : 1.5,
+                                    ),
+                                    boxShadow: <BoxShadow>[
+                                      if (selected)
+                                        BoxShadow(
+                                          color: c.withValues(alpha: 0.45),
+                                          blurRadius: 10,
+                                        ),
+                                    ],
+                                  ),
+                                  child: selected
+                                      ? const Icon(
+                                          Icons.check_rounded,
+                                          color: Colors.white,
+                                        )
+                                      : null,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  AppColors.seatNames[seat],
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: <Widget>[
+                          _ModeChip(
+                            label: 'Classic (6 to open)',
+                            selected: _classicMode,
+                            onTap: () => setState(() => _classicMode = true),
+                          ),
+                          const SizedBox(width: 10),
+                          _ModeChip(
+                            label: 'Quick (1 or 6)',
+                            selected: !_classicMode,
+                            onTap: () => setState(() => _classicMode = false),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -192,14 +279,20 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                       const SizedBox(height: 14),
                       Row(
                         children: List<Widget>.generate(_players, (int i) {
+                          final int seatIndex =
+                              i == 0 ? _app.avatarSeat : (i == _app.avatarSeat ? 0 : i);
                           final String label =
-                              i == 0 ? 'You' : AppColors.seatNames[i];
+                              i == 0 ? 'You' : AppColors.seatNames[seatIndex];
                           final String name = i == 0 ? _app.name : label;
                           return Padding(
                             padding: const EdgeInsets.only(right: 14),
                             child: Column(
                               children: <Widget>[
-                                AvatarCircle(name: name, seat: i, size: 44),
+                                AvatarCircle(
+                                  name: name,
+                                  seat: seatIndex,
+                                  size: 44,
+                                ),
                                 const SizedBox(height: 6),
                                 Text(
                                   label,
@@ -390,6 +483,53 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                 ),
               ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primarySoft
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? AppColors.primary
+                  : Colors.grey.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? AppColors.primary : AppColors.textMuted,
+            ),
           ),
         ),
       ),
