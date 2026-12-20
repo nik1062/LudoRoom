@@ -908,7 +908,7 @@ class LudoBoardPainter extends CustomPainter {
     for (final BoardTokenSpot spot in spots) {
       if (spot.hidden) continue;
       final Color color = AppColors.seat(spot.seat);
-      final double baseRadius = spot.finished ? cell * 0.25 : cell * 0.38;
+      final double baseRadius = spot.finished ? cell * 0.30 : cell * 0.45;
       final double radius = baseRadius * spot.scale;
 
       if (spot.movable) {
@@ -981,7 +981,7 @@ class LudoBoardPainter extends CustomPainter {
   void _paintPacMan(Canvas canvas) {
     if (effects.pacManCenter == null || effects.pacManSeat == null) return;
     final Offset c = effects.pacManCenter!;
-    final double r = cell * 0.56;
+    final double r = cell * 0.60;
     final Color color = AppColors.seat(effects.pacManSeat!);
     final double mouth = effects.pacManMouth.clamp(0.05, 1.3);
 
