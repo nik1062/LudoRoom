@@ -67,7 +67,8 @@ const MOVE_WINDOW_MS = Number(process.env.MOVE_WINDOW_MS) || 2000;
 const CHAT_LIMIT = 5;
 const CHAT_WINDOW_MS = 10_000;
 
-const MOVES_DIR = path.join(__dirname, 'data', 'moves');
+const DATA_DIR = path.join(__dirname, 'data');
+const MOVES_DIR = path.join(DATA_DIR, 'moves');
 
 const app = express();
 app.use(express.json({ limit: '32kb' }));
@@ -85,9 +86,70 @@ const chatNs = io.of('/chat');
 
 /** @type {Map<string, object>} code -> room */
 const rooms = new Map();
+/** @type {Map<string, object>} code -> { code, hostId, playerCount, createdAt, lastActivity, leaderboard } */
+const savedRooms = new Map();
+const SAVED_ROOMS_FILE = path.join(DATA_DIR, 'saved-rooms.json');
 /** uid -> issued session token; blocks uid impersonation after first contact. */
 const knownUids = new Map();
 const limiter = new RateLimiter();
+
+function loadSavedRooms() {
+  try {
+    if (!fs.existsSync(SAVED_ROOMS_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(SAVED_ROOMS_FILE, 'utf8'));
+    if (raw && typeof raw === 'object') {
+      for (const [code, entry] of Object.entries(raw)) {
+        if (entry && entry.code) savedRooms.set(code, entry);
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load saved rooms:', err.message);
+  }
+}
+
+function persistSavedRooms() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const obj = Object.fromEntries(savedRooms.entries());
+    const tmp = `${SAVED_ROOMS_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
+    fs.renameSync(tmp, SAVED_ROOMS_FILE);
+  } catch (err) {
+    console.warn('Could not persist saved rooms:', err.message);
+  }
+}
+
+function createRoomShell({ code, hostId, playerCount }) {
+  return {
+    code,
+    hostId,
+    status: 'lobby',
+    playerCount,
+    players: [],
+    engine: new LudoEngine({ playerCount, unlockWithSixOnly: true }),
+    turn: seatsFor(playerCount)[0],
+    dice: null,
+    awaitingMove: false,
+    sixStreak: 0,
+    sixStreakSeat: -1,
+    winnerSeat: null,
+    ranking: [],
+    chat: [],
+    log: [],
+    moves: [],
+    seenMoves: new Map(),
+    seenRolls: new Set(),
+    lastChat: new Map(),
+    turnDeadline: 0,
+    version: 1,
+    createdAt: now(),
+    lastActivity: now(),
+    botTimer: null,
+    actTimer: null,
+  };
+}
+
+loadSavedRooms();
 
 // --------------------------------------------------------------------- utils
 
@@ -327,6 +389,35 @@ function finishGame(room, winnerSeat) {
   const name = winner ? winner.name : 'A player';
   logLine(room, `${name} wins the game`);
   systemChat(room, `🏆 ${name} won the game!`);
+  const saved = savedRooms.get(room.code) || {
+    code: room.code,
+    hostId: room.hostId,
+    playerCount: room.playerCount,
+    createdAt: room.createdAt || now(),
+    lastActivity: now(),
+    leaderboard: {},
+  };
+  saved.lastActivity = now();
+  saved.leaderboard = saved.leaderboard || {};
+  const isDraw = winnerSeat == null;
+  for (const p of room.players) {
+    const prev = saved.leaderboard[p.uid] || {
+      uid: p.uid,
+      name: p.name,
+      games: 0,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+    };
+    prev.name = p.name;
+    prev.games += 1;
+    if (isDraw) prev.draws += 1;
+    else if (p.seat === winnerSeat) prev.wins += 1;
+    else prev.losses += 1;
+    saved.leaderboard[p.uid] = prev;
+  }
+  savedRooms.set(room.code, saved);
+  persistSavedRooms();
   changed(room);
 }
 
@@ -400,7 +491,7 @@ function rollFor(room, seat) {
   if (room.status !== 'playing' || room.turn !== seat) return false;
   if (room.dice !== null || room.awaitingMove) return false;
 
-  const dice = 1 + Math.floor(Math.random() * 6);
+  const dice = crypto.randomInt(1, 7);
   const player = playerBySeat(room, seat);
   logLine(room, `${player ? player.name : 'Player'} rolled ${dice}`);
 
@@ -784,34 +875,17 @@ io.on('connection', async (socket) => {
       }
 
       const code = makeCode();
-      const room = {
+      const room = createRoomShell({ code, hostId: uid(), playerCount });
+      rooms.set(code, room);
+      savedRooms.set(code, {
         code,
         hostId: uid(),
-        status: 'lobby',
         playerCount,
-        players: [],
-        engine: new LudoEngine({ playerCount }),
-        turn: seatsFor(playerCount)[0],
-        dice: null,
-        awaitingMove: false,
-        sixStreak: 0,
-        sixStreakSeat: -1,
-        winnerSeat: null,
-        ranking: [],
-        chat: [],
-        log: [],
-        moves: [],
-        seenMoves: new Map(),
-        seenRolls: new Set(),
-        lastChat: new Map(),
-        turnDeadline: 0,
-        version: 1,
-        createdAt: now(),
-        lastActivity: now(),
-        botTimer: null,
-        actTimer: null,
-      };
-      rooms.set(code, room);
+        createdAt: room.createdAt,
+        lastActivity: room.lastActivity,
+        leaderboard: {},
+      });
+      persistSavedRooms();
       const player = addPlayerToRoom(room, { uid: uid(), name: playerName });
       room.hostId = uid();
       logLine(room, 'Room created');
@@ -834,7 +908,17 @@ io.on('connection', async (socket) => {
       const data = payload || {};
       const code = String(data.code || '').trim().toUpperCase();
       const playerName = cleanName(data.name, name());
-      const room = rooms.get(code);
+      let room = rooms.get(code);
+      if (!room && savedRooms.has(code)) {
+        const saved = savedRooms.get(code);
+        room = createRoomShell({
+          code: saved.code,
+          hostId: uid(),
+          playerCount: saved.playerCount || 4,
+        });
+        rooms.set(code, room);
+        logLine(room, 'Saved room reopened');
+      }
 
       if (!room) {
         fail(cb, 'No room with that code. Double-check it with the host.');
@@ -940,6 +1024,28 @@ io.on('connection', async (socket) => {
     });
   });
 
+  socket.on('room:select-seat', (payload, cb) => {
+    withRoom(socket, cb, (room, me) => {
+      if (room.status !== 'lobby') {
+        fail(cb, 'Seats can only be changed in the lobby.');
+        return;
+      }
+      const seat = Number((payload || {}).seat);
+      if (!Number.isInteger(seat) || seat < 0 || seat >= MAX_SEATS) {
+        fail(cb, 'Invalid seat.');
+        return;
+      }
+      const occupant = playerBySeat(room, seat);
+      if (occupant && occupant.uid !== me.uid) {
+        fail(cb, 'That seat is already taken.');
+        return;
+      }
+      me.seat = seat;
+      changed(room);
+      reply(cb, { ok: true, seat: me.seat, state: publicState(room) });
+    });
+  });
+
   socket.on('room:start', (_payload, cb) => {
     withRoom(socket, cb, (room, me) => {
       if (room.status !== 'lobby') {
@@ -963,7 +1069,7 @@ io.on('connection', async (socket) => {
       room.status = 'playing';
       room.engine = new LudoEngine({
         playerCount: room.playerCount,
-        unlockWithSixOnly: room.unlockWithSixOnly === true,
+        unlockWithSixOnly: true,
       });
       room.seenMoves.clear();
       room.turn = seatOrder(room)[0];
@@ -1307,6 +1413,68 @@ app.get('/', (_req, res) => {
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true, uptime: process.uptime(), rooms: rooms.size });
+});
+
+app.get('/version', (_req, res) => {
+  res.json({
+    ok: true,
+    version: process.env.APP_VERSION || '1.0.1',
+    build: Number(process.env.APP_BUILD) || 2,
+    minVersion: process.env.APP_MIN_VERSION || '1.0.0',
+    downloadUrl:
+      process.env.APP_UPDATE_URL ||
+      'https://github.com/nik1062/LudoRoom/releases/latest',
+    notes: [
+      'Classic Ludo board with 60s turn timer',
+      'Manual seat selection & saved rooms',
+      'Per-room leaderboard & in-app updates',
+    ],
+  });
+});
+
+app.get('/rooms/saved', (req, res) => {
+  const session = verifySession(
+    req.get('x-session-token') || String(req.query.token || ''),
+  );
+  if (!session) {
+    res.status(401).json({ ok: false, error: 'AUTH_REQUIRED' });
+    return;
+  }
+  const list = [...savedRooms.values()]
+    .filter(
+      (r) =>
+        r.hostId === session.uid ||
+        (r.leaderboard && r.leaderboard[session.uid]),
+    )
+    .sort((a, b) => (b.lastActivity || 0) - (a.lastActivity || 0))
+    .slice(0, 20)
+    .map((r) => ({
+      code: r.code,
+      playerCount: r.playerCount,
+      lastActivity: r.lastActivity,
+      playersTracked: Object.keys(r.leaderboard || {}).length,
+    }));
+  res.json({ ok: true, rooms: list });
+});
+
+app.get('/rooms/:code/leaderboard', (req, res) => {
+  const session = verifySession(
+    req.get('x-session-token') || String(req.query.token || ''),
+  );
+  if (!session) {
+    res.status(401).json({ ok: false, error: 'AUTH_REQUIRED' });
+    return;
+  }
+  const code = String(req.params.code || '').toUpperCase();
+  const saved = savedRooms.get(code);
+  if (!saved) {
+    res.status(404).json({ ok: false, error: 'Saved room not found' });
+    return;
+  }
+  const entries = Object.values(saved.leaderboard || {}).sort(
+    (a, b) => b.wins - a.wins || b.games - a.games,
+  );
+  res.json({ ok: true, code, entries });
 });
 
 app.get('/rooms/:code', (_req, res) => {

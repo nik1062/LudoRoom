@@ -198,7 +198,14 @@ class _GameScreenState extends State<GameScreen> {
         ? _controller.log.last
         : '${activePlayer?.name ?? 'Player'} starts!';
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? _) {
+        if (!didPop && room != null) {
+          _confirmLeave();
+        }
+      },
+      child: Scaffold(
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -397,7 +404,7 @@ class _GameScreenState extends State<GameScreen> {
                                     isMyTurn
                                         ? (room.awaitingMove
                                             ? 'Tap a glowing token to move'
-                                            : 'Tap the dice to roll (30s turn timer)')
+                                            : 'Tap the dice to roll (60s turn timer)')
                                         : 'Waiting for move...',
                                     style: Theme.of(context)
                                         .textTheme
@@ -542,6 +549,7 @@ class _GameScreenState extends State<GameScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -561,7 +569,7 @@ class _TimerRing extends StatelessWidget {
         alignment: Alignment.center,
         children: <Widget>[
           CircularProgressIndicator(
-            value: (seconds.clamp(0, 30)) / 30.0,
+            value: (seconds.clamp(0, 60)) / 60.0,
             strokeWidth: 3,
             color: color,
             backgroundColor: Colors.white.withValues(alpha: 0.2),

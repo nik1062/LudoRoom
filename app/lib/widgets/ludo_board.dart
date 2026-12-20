@@ -188,41 +188,33 @@ class LudoBoardPainter extends CustomPainter {
       final bool active = room.seats.contains(seat);
 
       final RRect outer = RRect.fromRectAndRadius(
-        baseRect.deflate(cell * 0.22),
-        Radius.circular(cell * 0.7),
+        baseRect,
+        Radius.circular(cell * 0.25),
       );
       canvas.drawRRect(
         outer,
-        Paint()..color = color.withValues(alpha: active ? 0.16 : 0.06),
+        Paint()..color = color.withValues(alpha: active ? 0.96 : 0.65),
       );
       canvas.drawRRect(
         outer,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = cell * 0.09
-          ..color = color.withValues(alpha: active ? 0.9 : 0.25),
+          ..strokeWidth = cell * 0.05
+          ..color = Colors.black26,
       );
 
       final RRect inner = RRect.fromRectAndRadius(
-        baseRect.deflate(cell * 1.05),
-        Radius.circular(cell * 0.4),
+        baseRect.deflate(cell * 0.95),
+        Radius.circular(cell * 0.28),
       );
-      canvas.drawRRect(inner, Paint()..color = Colors.white.withValues(alpha: 0.85));
+      canvas.drawRRect(inner, Paint()..color = Colors.white);
 
       for (int i = 0; i < 4; i++) {
         final Offset slot = BoardGeometry.baseSlots[seat][i] * cell;
         canvas.drawCircle(
           slot,
-          cell * 0.42,
-          Paint()..color = color.withValues(alpha: active ? 0.14 : 0.05),
-        );
-        canvas.drawCircle(
-          slot,
-          cell * 0.42,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = cell * 0.05
-            ..color = color.withValues(alpha: active ? 0.45 : 0.15),
+          cell * 0.44,
+          Paint()..color = color.withValues(alpha: active ? 0.95 : 0.6),
         );
       }
     }
@@ -347,69 +339,70 @@ class LudoBoardPainter extends CustomPainter {
   void _paintTokens(Canvas canvas) {
     for (final BoardTokenSpot spot in spots) {
       final Color color = AppColors.seat(spot.seat);
-      final double radius = cell * 0.40;
+      final double radius = cell * 0.38;
 
       if (spot.movable) {
         canvas.drawCircle(
           spot.center,
-          radius * 1.35,
-          Paint()..color = AppColors.accent.withValues(alpha: 0.55),
+          radius * 1.42,
+          Paint()..color = AppColors.accent.withValues(alpha: 0.6),
         );
         canvas.drawCircle(
           spot.center,
-          radius * 1.18,
-          Paint()..color = Colors.white.withValues(alpha: 0.9),
+          radius * 1.2,
+          Paint()..color = Colors.white.withValues(alpha: 0.95),
         );
       }
 
+      // Base ring shadow
       canvas.drawCircle(
-        spot.center + Offset(0, cell * 0.06),
+        spot.center + Offset(0, cell * 0.05),
         radius,
-        Paint()..color = Colors.black.withValues(alpha: 0.16),
+        Paint()..color = Colors.black.withValues(alpha: 0.25),
       );
 
-      final Paint body = Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[
-            Color.lerp(color, Colors.white, 0.28)!,
-            color,
-            Color.lerp(color, Colors.black, 0.18)!,
-          ],
-          stops: const <double>[0.0, 0.65, 1.0],
-          center: const Alignment(-0.35, -0.4),
-        ).createShader(Rect.fromCircle(center: spot.center, radius: radius));
-      canvas.drawCircle(spot.center, radius, body);
+      // Pin base disc
+      canvas.drawCircle(spot.center, radius, Paint()..color = color);
       canvas.drawCircle(
         spot.center,
         radius,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = cell * 0.055
-          ..color = Colors.white,
-      );
-      canvas.drawCircle(
-        spot.center + Offset(-radius * 0.32, -radius * 0.34),
-        radius * 0.22,
-        Paint()..color = Colors.white.withValues(alpha: 0.55),
+          ..strokeWidth = cell * 0.05
+          ..color = Colors.black26,
       );
 
-      if (cell >= 20) {
-        final TextPainter label = TextPainter(
-          text: TextSpan(
-            text: '${spot.index + 1}',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: cell * 0.42,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        label.paint(
-          canvas,
-          spot.center - Offset(label.width / 2, label.height / 2),
-        );
-      }
+      // Teardrop / pin head above center
+      final Offset head = spot.center + Offset(0, -radius * 0.36);
+      final Path pin = Path()
+        ..moveTo(spot.center.dx, spot.center.dy + radius * 0.52)
+        ..quadraticBezierTo(
+          spot.center.dx - radius * 0.85,
+          head.dy + radius * 0.25,
+          head.dx,
+          head.dy - radius * 0.65,
+        )
+        ..quadraticBezierTo(
+          spot.center.dx + radius * 0.85,
+          head.dy + radius * 0.25,
+          spot.center.dx,
+          spot.center.dy + radius * 0.52,
+        )
+        ..close();
+
+      canvas.drawPath(pin, Paint()..color = Colors.white);
+      canvas.drawPath(
+        pin,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = cell * 0.045
+          ..color = Color.lerp(color, Colors.black, 0.25)!,
+      );
+      canvas.drawCircle(
+        head + Offset(0, -radius * 0.05),
+        radius * 0.42,
+        Paint()..color = color,
+      );
     }
   }
 

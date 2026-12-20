@@ -3,7 +3,11 @@ import 'package:ludo_room/screens/create_join_screen.dart';
 import 'package:ludo_room/screens/game_over_screen.dart';
 import 'package:ludo_room/screens/game_screen.dart';
 import 'package:ludo_room/screens/leaderboard_screen.dart';
+import 'package:ludo_room/screens/lobby_screen.dart';
+import 'package:ludo_room/screens/room_leaderboard_screen.dart';
 import 'package:ludo_room/screens/settings_screen.dart';
+import 'package:ludo_room/services/saved_rooms_store.dart';
+import 'package:ludo_room/services/update_service.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/state/game_controller.dart';
 import 'package:ludo_room/theme/app_theme.dart';
@@ -16,22 +20,98 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final GameController _controller = GameController.instance;
   final AppState _app = AppState.instance;
+  final UpdateService _updates = UpdateService.instance;
+  final SavedRoomsStore _saved = SavedRoomsStore.instance;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller.addListener(_onChanged);
     _app.addListener(_onChanged);
+    _updates.addListener(_onChanged);
+    _saved.addListener(_onChanged);
+    _saved.init().then((_) => _saved.syncFromServer());
+    _updates.checkForUpdates();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onChanged);
     _app.removeListener(_onChanged);
+    _updates.removeListener(_onChanged);
+    _saved.removeListener(_onChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _updates.checkForUpdates();
+    }
+  }
+
+  Future<void> _rejoinSaved(SavedRoomRecord record) async {
+    _app.feedbackTap();
+    if (!record.online) {
+      final bool ok = await _controller.createRoom(
+        players: record.playerCount,
+        online: false,
+      );
+      if (ok && mounted) {
+        await _controller.startGame();
+      }
+      return;
+    }
+    final bool ok = await _controller.joinRoom(record.code, online: true);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const LobbyScreen()),
+      );
+    } else if (_controller.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_controller.error!)),
+      );
+    }
+  }
+
+  void _showUpdateDialog(UpdateInfo info) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: Text('Update Available (v${info.version})'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            ...info.notes.map((String n) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('• $n'),
+                )),
+            const SizedBox(height: 8),
+            SelectableText(
+              info.downloadUrl,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _onChanged() {
@@ -212,6 +292,53 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 18),
+
+                  if (_updates.shouldPrompt && _updates.available != null) ...<Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.seatSoftFor(2),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: AppColors.accent),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              const Icon(
+                                Icons.system_update_rounded,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'New update v${_updates.available!.version} available!',
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: <Widget>[
+                              FilledButton(
+                                onPressed: () =>
+                                    _showUpdateDialog(_updates.available!),
+                                child: const Text('Update'),
+                              ),
+                              const SizedBox(width: 10),
+                              TextButton(
+                                onPressed: _updates.skipForLater,
+                                child: const Text('Skip for later'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
 
                   // Purple Hero Card
                   Container(
@@ -444,6 +571,76 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                   ),
+                  if (_saved.rooms.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 20),
+                    Text(
+                      'Saved rooms',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    ..._saved.rooms.take(5).map((SavedRoomRecord rec) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: borderCol),
+                          ),
+                          child: Row(
+                            children: <Widget>[
+                              const Icon(
+                                Icons.meeting_room_outlined,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      rec.code,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    Text(
+                                      '${rec.playerCount} seats · ${rec.online ? 'online' : 'offline'}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.leaderboard_outlined,
+                                  color: AppColors.primary,
+                                ),
+                                tooltip: 'Room Leaderboard',
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => RoomLeaderboardScreen(
+                                      roomCode: rec.code,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: () => _rejoinSaved(rec),
+                                child: const Text('Rejoin'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                   const SizedBox(height: 20),
 
                   // Coming in V2

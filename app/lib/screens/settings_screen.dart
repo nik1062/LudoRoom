@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:ludo_room/config/app_config.dart';
+import 'package:ludo_room/services/update_service.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/theme/app_theme.dart';
 
@@ -12,16 +13,19 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final AppState _app = AppState.instance;
+  final UpdateService _updates = UpdateService.instance;
 
   @override
   void initState() {
     super.initState();
     _app.addListener(_onChanged);
+    _updates.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     _app.removeListener(_onChanged);
+    _updates.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -164,17 +168,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     value: _app.soundOn,
                     onChanged: _app.setSound,
                   ),
-                  const Divider(height: 1),
-                  SwitchListTile(
-                    secondary: const _SettingIcon(icon: Icons.looks_one_outlined),
-                    title: const Text('Relaxed opening'),
-                    subtitle: const Text(
-                      'Open tokens with a 1 or a 6 instead of only 6',
-                    ),
-                    value: !_app.unlockWithSixOnly,
-                    onChanged: (bool relaxed) =>
-                        _app.setUnlockWithSixOnly(!relaxed),
-                  ),
                 ],
               ),
             ),
@@ -229,11 +222,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ListTile(
                     leading:
                         const _SettingIcon(icon: Icons.system_update_rounded),
-                    title: const Text('App Version & Updates'),
-                    subtitle: const Text(
+                    title: Text(
+                      _updates.hasUpdate
+                          ? 'Update available (v${_updates.available!.version})'
+                          : 'App Version & Updates',
+                    ),
+                    subtitle: Text(
                       'Version ${AppConfig.appVersion} · build ${AppConfig.appBuild}',
                     ),
-                    trailing: const Chip(label: Text("What's new")),
+                    trailing: _updates.hasUpdate
+                        ? FilledButton(
+                            onPressed: _showWhatsNew,
+                            child: const Text('Update'),
+                          )
+                        : const Chip(label: Text("What's new")),
                     onTap: _showWhatsNew,
                   ),
                   const Divider(height: 1),

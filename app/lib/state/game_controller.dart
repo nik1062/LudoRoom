@@ -11,6 +11,7 @@ import '../models/leaderboard_entry.dart';
 import '../models/room_state.dart';
 import '../services/chat_guard.dart';
 import '../services/retry.dart';
+import '../services/saved_rooms_store.dart';
 import '../services/socket_service.dart';
 import 'app_state.dart';
 import 'chat_store.dart';
@@ -113,7 +114,7 @@ class GameController extends ChangeNotifier {
 
   LudoEngine _engineFor(RoomState r) => LudoEngine(
         playerCount: r.playerCount < 2 ? 2 : r.playerCount,
-        unlockWithSixOnly: app.unlockWithSixOnly,
+        unlockWithSixOnly: true,
         tokens: List<List<int>>.generate(
           4,
           (int s) => List<int>.from(r.tokens[s]),
@@ -215,18 +216,29 @@ class GameController extends ChangeNotifier {
     _killsBySeat = <int>[0, 0, 0, 0];
 
     if (online) {
-      final SocketService? socket = await _ensureSocket();
-      if (socket == null) {
-        _setError(
-          'Could not reach the game server at ${app.serverUrl}. '
-          'Start the server (npm start in /server) or change the URL in Settings. '
-          'You can still play offline with bots.',
-        );
-        return false;
+      Map<String, dynamic> reply = <String, dynamic>{
+        'ok': false,
+        'error': 'Could not reach the game server.',
+      };
+      for (int attempt = 0; attempt < 2; attempt++) {
+        final SocketService? socket = await _ensureSocket();
+        if (socket == null) continue;
+        reply = await socket.createRoom(playerCount: players);
+        if (reply['ok'] == true) break;
+        if (attempt == 0 &&
+            '${reply['error']}'.toLowerCase().contains('connect')) {
+          await _socket?.dispose();
+          _socket = null;
+          continue;
+        }
+        break;
       }
-      final Map<String, dynamic> reply = await socket.createRoom(playerCount: players);
-      if (reply['ok'] != true) {
-        _setError('${reply['error'] ?? 'Could not create the room.'}');
+      if (_socket == null || reply['ok'] != true) {
+        _setError(
+          reply['error'] is String && (reply['error'] as String).isNotEmpty
+              ? '${reply['error']}'
+              : 'Could not reach the game server. Check your internet and try again.',
+        );
         return false;
       }
       _mode = GameMode.online;
@@ -236,7 +248,15 @@ class GameController extends ChangeNotifier {
       }
       _mySeat = _int(reply['seat']);
       _adoptSession(reply['session']);
-      _socket?.attachRoom(_room?.code ?? '');
+      final String createdCode = _room?.code ?? '';
+      _socket?.attachRoom(createdCode);
+      if (createdCode.isNotEmpty) {
+        unawaited(SavedRoomsStore.instance.saveRoom(
+          code: createdCode,
+          playerCount: players,
+          online: true,
+        ));
+      }
       notifyListeners();
       return true;
     }
@@ -332,7 +352,13 @@ class GameController extends ChangeNotifier {
       _handleRoomUpdate(RoomState.fromJson(state.cast<String, dynamic>()));
     }
     _adoptSession(reply['session']);
-    _socket?.attachRoom(_room?.code ?? code);
+    final String joinedCode = _room?.code ?? code;
+    _socket?.attachRoom(joinedCode);
+    unawaited(SavedRoomsStore.instance.saveRoom(
+      code: joinedCode,
+      playerCount: _room?.playerCount ?? 4,
+      online: true,
+    ));
     notifyListeners();
     return true;
   }
@@ -359,6 +385,44 @@ class GameController extends ChangeNotifier {
       if (p.uid != app.uid) return p;
       return p.copyWith(ready: !p.ready);
     }).toList();
+    _room = r.copyWith(players: players, version: r.version + 1);
+    notifyListeners();
+  }
+
+  Future<void> selectSeat(int seat) async {
+    final RoomState? r = _room;
+    if (r == null || !r.isLobby) return;
+    if (seat < 0 || seat >= AppConfig.maxPlayers) return;
+    final bool taken = r.players.any(
+      (RoomPlayer p) => p.seat == seat && p.uid != app.uid,
+    );
+    if (taken) {
+      _setError('That seat is already taken.');
+      return;
+    }
+    if (isOnline) {
+      final Map<String, dynamic> reply = await _socket?.selectSeat(seat) ??
+          <String, dynamic>{'ok': false, 'error': 'Not connected.'};
+      if (reply['ok'] != true) {
+        _setError('${reply['error'] ?? 'Could not change seat.'}');
+      } else {
+        _mySeat = seat;
+      }
+      return;
+    }
+    final List<RoomPlayer> players = r.players.map((RoomPlayer p) {
+      if (p.uid != app.uid) return p;
+      return RoomPlayer(
+        uid: p.uid,
+        name: p.name,
+        seat: seat,
+        ready: p.ready,
+        bot: p.bot,
+        connected: p.connected,
+      );
+    }).toList()
+      ..sort((RoomPlayer a, RoomPlayer b) => a.seat.compareTo(b.seat));
+    _mySeat = seat;
     _room = r.copyWith(players: players, version: r.version + 1);
     notifyListeners();
   }
@@ -490,7 +554,7 @@ class GameController extends ChangeNotifier {
     final RoomState? current = _room;
     if (current == null) return;
     final int seat = current.turnSeat;
-    final int dice = 1 + Random().nextInt(6);
+    final int dice = 1 + Random.secure().nextInt(6);
     app.feedbackTap();
 
     _addLog('${_nameOf(seat)} rolled $dice');
@@ -759,6 +823,11 @@ class GameController extends ChangeNotifier {
       sixesRolled: hasMine && seatValid ? _sixesBySeat[_mySeat] : 0,
       captures: hasMine && seatValid ? _killsBySeat[_mySeat] : 0,
       opponents: opponents,
+    ));
+    unawaited(SavedRoomsStore.instance.recordMatch(
+      code: r.code,
+      players: r.players,
+      winnerSeat: winnerSeat,
     ));
   }
 

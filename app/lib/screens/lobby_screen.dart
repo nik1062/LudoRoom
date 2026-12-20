@@ -2,6 +2,8 @@
 import 'package:flutter/services.dart';
 import 'package:ludo_room/models/room_state.dart';
 import 'package:ludo_room/screens/game_screen.dart';
+import 'package:ludo_room/screens/room_leaderboard_screen.dart';
+import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/state/game_controller.dart';
 import 'package:ludo_room/theme/app_theme.dart';
 import 'package:ludo_room/widgets/app_button.dart';
@@ -87,6 +89,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 onPressed: _confirmQuitRoom,
               )
             : null,
+        actions: <Widget>[
+          if (room != null)
+            IconButton(
+              icon: const Icon(Icons.leaderboard_outlined),
+              tooltip: 'Room Leaderboard',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => RoomLeaderboardScreen(roomCode: room.code),
+                ),
+              ),
+            ),
+        ],
       ),
       body: room == null
           ? Center(
@@ -202,6 +216,71 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           ),
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Choose your seat',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: List<Widget>.generate(4, (int seat) {
+                        final RoomPlayer? holder = room.playerBySeat(seat);
+                        final bool isMine =
+                            holder != null && holder.uid == AppState.instance.uid;
+                        final bool taken = holder != null && !isMine;
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: InkWell(
+                              onTap: taken
+                                  ? null
+                                  : () => _controller.selectSeat(seat),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: isMine
+                                      ? AppColors.seatSoftFor(seat)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isMine
+                                        ? AppColors.seat(seat)
+                                        : Colors.grey.withValues(alpha: 0.3),
+                                    width: isMine ? 2 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: <Widget>[
+                                    CircleAvatar(
+                                      radius: 12,
+                                      backgroundColor: taken
+                                          ? Colors.grey
+                                          : AppColors.seat(seat),
+                                      child: Icon(
+                                        isMine
+                                            ? Icons.check_rounded
+                                            : (taken
+                                                ? Icons.lock_outline_rounded
+                                                : Icons.event_seat_rounded),
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      AppColors.seatNames[seat],
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
                     ),
                     const SizedBox(height: 16),
                     Text(

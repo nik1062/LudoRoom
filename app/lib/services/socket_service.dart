@@ -316,6 +316,9 @@ class SocketService {
 
   Future<Map<String, dynamic>> addBot() => _emit('room:add-bot');
 
+  Future<Map<String, dynamic>> selectSeat(int seat) =>
+      _emit('room:select-seat', <String, dynamic>{'seat': seat});
+
   Future<Map<String, dynamic>> rollDice([String? rollId]) => _emit(
         'game:roll',
         <String, dynamic>{'rollId': ?rollId},

@@ -21,7 +21,6 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
   final AppState _app = AppState.instance;
   late bool _joinTab;
   int _players = 4;
-  bool _classicMode = true;
 
   @override
   void initState() {
@@ -45,7 +44,7 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
 
   Future<void> _createRoom({required bool online}) async {
     _controller.clearMessages();
-    await _app.setUnlockWithSixOnly(_classicMode);
+    await _app.setUnlockWithSixOnly(true);
     final bool ok = await _controller.createRoom(
       players: _players,
       online: online,
@@ -181,7 +180,7 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Select token color & mode',
+                        'Select token color',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 12),
@@ -231,22 +230,6 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                             ),
                           );
                         }),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: <Widget>[
-                          _ModeChip(
-                            label: 'Classic (6 to open)',
-                            selected: _classicMode,
-                            onTap: () => setState(() => _classicMode = true),
-                          ),
-                          const SizedBox(width: 10),
-                          _ModeChip(
-                            label: 'Quick (1 or 6)',
-                            selected: !_classicMode,
-                            onTap: () => setState(() => _classicMode = false),
-                          ),
-                        ],
                       ),
                     ],
                   ),
@@ -430,53 +413,6 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                 ),
               ],
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ModeChip extends StatelessWidget {
-  const _ModeChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primarySoft
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected
-                  ? AppColors.primary
-                  : Colors.grey.withValues(alpha: 0.28),
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: selected ? AppColors.primary : AppColors.textMuted,
-            ),
           ),
         ),
       ),

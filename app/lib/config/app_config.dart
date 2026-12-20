@@ -48,8 +48,8 @@ class AppConfig {
   static const int minPlayers = 2;
   static const int maxPlayers = 4;
 
-  /// Turn length in seconds (F-4.2).
-  static const int turnSeconds = 30;
+  /// Turn length in seconds (60s).
+  static const int turnSeconds = 60;
 
   /// Reconnect grace window (F-4.3).
   static const int reconnectSeconds = 30;
