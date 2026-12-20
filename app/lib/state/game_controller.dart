@@ -598,18 +598,16 @@ class GameController extends ChangeNotifier {
     final List<MoveOption> moves = engine.legalMoves(seat, dice);
 
     if (moves.isEmpty) {
-      _notice = dice == 6
-          ? '${_nameOf(seat)} rolled a 6 but has no legal move.'
-          : 'No legal move for ${_nameOf(seat)}.';
+      _notice = 'Not a legal move';
       _addLog('${_nameOf(seat)} has no legal move');
       _room = r.copyWith(
-        dice: null,
+        dice: dice,
         awaitingMove: false,
         sixStreak: _sixStreak,
         log: _log,
       );
       notifyListeners();
-      await Future<void>.delayed(const Duration(milliseconds: 750));
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
       if (_disposed || _room == null) return;
       _passTurn();
       return;
