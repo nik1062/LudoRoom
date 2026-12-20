@@ -737,8 +737,8 @@ class GameController extends ChangeNotifier {
       notifyListeners();
       _scheduleBot(
         delay: outcome.captured
-            ? const Duration(milliseconds: 1650)
-            : Duration(milliseconds: 900 + (dice >= 4 ? 300 : 0)),
+            ? const Duration(milliseconds: 2800)
+            : Duration(milliseconds: 1100 + dice * 240),
       );
       return;
     }
@@ -765,8 +765,8 @@ class GameController extends ChangeNotifier {
     notifyListeners();
     _scheduleBot(
       delay: outcome.captured
-          ? const Duration(milliseconds: 1650)
-          : Duration(milliseconds: 900 + (dice >= 4 ? 300 : 0)),
+          ? const Duration(milliseconds: 2800)
+          : Duration(milliseconds: 1100 + dice * 240),
     );
   }
 

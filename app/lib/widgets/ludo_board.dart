@@ -231,8 +231,8 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
       victimOldPos: victimOld,
     );
 
-    final int hopMs = next.hopCount * 115;
-    final int totalMs = next.hasCapture ? hopMs + 850 : math.max(240, hopMs);
+    final int hopMs = next.hopCount * 240;
+    final int totalMs = next.hasCapture ? hopMs + 1450 : math.max(360, hopMs);
 
     _lastHopHaptic = 0;
     _cutHapticFired = false;
@@ -491,9 +491,9 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
         final Offset pos = _sampleHop(pathPx, ht, cell);
         _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, pos);
         _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
-      } else if (t < 0.72) {
-        final double pt = ((t - 0.45) / 0.27).clamp(0.0, 1.0);
-        final double mouth = math.sin(pt * math.pi) * 1.15;
+      } else if (t < 0.75) {
+        final double pt = ((t - 0.45) / 0.30).clamp(0.0, 1.0);
+        final double mouth = 0.25 + math.sin(pt * math.pi * 2).abs() * 1.1;
         final Offset pull = Offset.lerp(
           targetPx + Offset(math.cos(faceAngle) * cell * 0.25, math.sin(faceAngle) * cell * 0.25),
           targetPx,
@@ -521,7 +521,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           pacManMouth: mouth,
         );
       } else {
-        final double st = Curves.easeOutCubic.transform(((t - 0.72) / 0.28).clamp(0.0, 1.0));
+        final double st = Curves.easeOutCubic.transform(((t - 0.75) / 0.25).clamp(0.0, 1.0));
         final Offset exitStart = targetPx + behindDir * (cell * 0.35);
         final Offset midArc = Offset.lerp(exitStart, victimHomePx, st)! +
             Offset(0, -math.sin(st * math.pi) * cell * 1.1);
@@ -920,7 +920,7 @@ class LudoBoardPainter extends CustomPainter {
   void _paintPacMan(Canvas canvas) {
     if (effects.pacManCenter == null || effects.pacManSeat == null) return;
     final Offset c = effects.pacManCenter!;
-    final double r = cell * 0.46;
+    final double r = cell * 0.56;
     final Color color = AppColors.seat(effects.pacManSeat!);
     final double mouth = effects.pacManMouth.clamp(0.05, 1.3);
 
