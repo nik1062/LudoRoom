@@ -232,7 +232,12 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
     );
 
     final int hopMs = next.hopCount * 240;
-    final int totalMs = next.hasCapture ? hopMs + 1450 : math.max(360, hopMs);
+    final int reverseMs = next.hasCapture && !next.isSniperCut
+        ? math.min(950, math.max(350, (next.victimOldPos ?? 0) * 24))
+        : 0;
+    final int totalMs = next.hasCapture
+        ? hopMs + (next.isSniperCut ? 1450 : 1200 + reverseMs)
+        : math.max(360, hopMs);
 
     _lastHopHaptic = 0;
     _cutHapticFired = false;
@@ -476,29 +481,60 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
         _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, dropPos);
       }
     } else {
-      // Pac-Man Cut (1-5 tile hop):
-      // Phase 1 (0.00..0.45): Hop to target.
-      // Phase 2 (0.45..0.72): Attacker becomes Pac-Man, opens mouth & eats victim.
-      // Phase 3 (0.72..1.00): Shoots victim from behind in an arc to home base.
-      final Offset behindDir = _unitDir(targetPx - victimHomePx);
+      // Pac-Man Cut (1-5 tile hop) + Ludo King reverse-path return:
+      // 1) 0.00..0.32: Hop to 1 cell before victim.
+      // 2) 0.32..0.44: Become Pac-Man & lunge onto victim cell with mouth wide open.
+      // 3) 0.44..0.60: Victim gets pulled into Pac-Man's open mouth & eaten.
+      // 4) 0.60..0.72: Victim is ejected out from Pac-Man's back onto the track.
+      // 5) 0.72..1.00: Victim zips backwards along the exact path it came from to home.
+      final List<Offset> approachPath = pathPx.length >= 2
+          ? pathPx.sublist(0, pathPx.length - 1)
+          : pathPx;
+      final Offset preTarget = approachPath.last;
       final double faceAngle = math.atan2(
-        victimHomePx.dy - targetPx.dy,
-        victimHomePx.dx - targetPx.dx,
+        targetPx.dy - preTarget.dy,
+        targetPx.dx - preTarget.dx,
       );
+      final Offset mouthDir = Offset(math.cos(faceAngle), math.sin(faceAngle));
+      final Offset backDir = -mouthDir;
 
-      if (t < 0.45) {
-        final double ht = (t / 0.45).clamp(0.0, 1.0);
-        final Offset pos = _sampleHop(pathPx, ht, cell);
+      // Build victim's exact reverse path: victimOldPos -> ... -> 0 -> -1.
+      final List<Offset> reversePath = <Offset>[];
+      for (int p = anim.victimOldPos!; p >= 0; p--) {
+        reversePath.add(
+          BoardGeometry.tokenCell(anim.victimSeat!, anim.victimIndex!, p) * cell,
+        );
+      }
+      reversePath.add(victimHomePx);
+
+      if (t < 0.32) {
+        final double ht = (t / 0.32).clamp(0.0, 1.0);
+        final Offset pos = _sampleHop(approachPath, ht, cell);
         _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, pos);
         _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
-      } else if (t < 0.75) {
-        final double pt = ((t - 0.45) / 0.30).clamp(0.0, 1.0);
-        final double mouth = 0.25 + math.sin(pt * math.pi * 2).abs() * 1.1;
-        final Offset pull = Offset.lerp(
-          targetPx + Offset(math.cos(faceAngle) * cell * 0.25, math.sin(faceAngle) * cell * 0.25),
-          targetPx,
-          pt,
-        )!;
+      } else if (t < 0.44) {
+        // Become Pac-Man BEFORE eating and lunge onto victim cell.
+        final double lt = ((t - 0.32) / 0.12).clamp(0.0, 1.0);
+        final Offset pacPos = Offset.lerp(preTarget, targetPx, lt)!;
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          pacPos,
+          hidden: true,
+        );
+        _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
+        effects = _BoardOverlayEffects(
+          pacManCenter: pacPos,
+          pacManSeat: anim.attackerSeat,
+          pacManAngle: faceAngle,
+          pacManMouth: 0.35 + lt * 0.95,
+        );
+      } else if (t < 0.60) {
+        // Victim goes into Pac-Man's open mouth and gets eaten.
+        final double et = ((t - 0.44) / 0.16).clamp(0.0, 1.0);
+        final Offset mouthEntry = targetPx + mouthDir * (cell * 0.36);
+        final Offset pulled = Offset.lerp(mouthEntry, targetPx, et)!;
         _replaceSpot(
           spots,
           anim.attackerSeat,
@@ -510,34 +546,57 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           spots,
           anim.victimSeat!,
           anim.victimIndex!,
-          pull,
-          scale: (1.0 - pt * 0.85).clamp(0.15, 1.0),
-          hidden: pt > 0.85,
+          pulled,
+          scale: (1.0 - et * 0.85).clamp(0.15, 1.0),
+          hidden: et > 0.88,
         );
         effects = _BoardOverlayEffects(
           pacManCenter: targetPx,
           pacManSeat: anim.attackerSeat,
-          pacManAngle: faceAngle + math.pi,
-          pacManMouth: mouth,
+          pacManAngle: faceAngle,
+          pacManMouth: 1.3 * (1.0 - et * 0.85),
         );
+      } else if (t < 0.72) {
+        // Eject victim out from Pac-Man's back.
+        final double bt = ((t - 0.60) / 0.12).clamp(0.0, 1.0);
+        final Offset backExit = targetPx + backDir * (cell * 0.65 * bt);
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          targetPx,
+          hidden: bt < 0.65,
+        );
+        _replaceSpot(
+          spots,
+          anim.victimSeat!,
+          anim.victimIndex!,
+          backExit,
+          scale: 0.4 + bt * 0.55,
+        );
+        if (bt < 0.65) {
+          effects = _BoardOverlayEffects(
+            pacManCenter: targetPx,
+            pacManSeat: anim.attackerSeat,
+            pacManAngle: faceAngle,
+            pacManMouth: 0.15,
+            trailStart: targetPx,
+            trailEnd: backExit,
+            trailColor: AppColors.seat(anim.victimSeat!),
+            trailOpacity: 0.7,
+          );
+        }
       } else {
-        final double st = Curves.easeOutCubic.transform(((t - 0.75) / 0.25).clamp(0.0, 1.0));
-        final Offset exitStart = targetPx + behindDir * (cell * 0.35);
-        final Offset midArc = Offset.lerp(exitStart, victimHomePx, st)! +
-            Offset(0, -math.sin(st * math.pi) * cell * 1.1);
+        // Follow back the exact path it came from all the way to home base.
+        final double rt = ((t - 0.72) / 0.28).clamp(0.0, 1.0);
+        final Offset backPos = _sampleLinearPath(reversePath, rt);
         _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, targetPx);
         _replaceSpot(
           spots,
           anim.victimSeat!,
           anim.victimIndex!,
-          midArc,
-          scale: 0.45 + st * 0.55,
-        );
-        effects = _BoardOverlayEffects(
-          trailStart: exitStart,
-          trailEnd: midArc,
-          trailColor: AppColors.seat(anim.victimSeat!),
-          trailOpacity: (1.0 - st).clamp(0.0, 0.75),
+          backPos,
+          scale: 0.92,
         );
       }
     }
@@ -545,10 +604,14 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
     return _BoardBuildResult(spots: spots, effects: effects);
   }
 
-  Offset _unitDir(Offset v) {
-    final double len = v.distance;
-    if (len < 0.001) return const Offset(1, 0);
-    return v / len;
+  Offset _sampleLinearPath(List<Offset> path, double t) {
+    if (path.isEmpty) return Offset.zero;
+    if (path.length == 1) return path.first;
+    final int segments = path.length - 1;
+    final double scaled = (t.clamp(0.0, 1.0)) * segments;
+    final int idx = math.min(segments - 1, scaled.floor());
+    final double localT = scaled - idx;
+    return Offset.lerp(path[idx], path[idx + 1], localT)!;
   }
 
   Offset _sampleHop(List<Offset> path, double t, double cell) {
