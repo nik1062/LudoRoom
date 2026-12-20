@@ -708,7 +708,11 @@ class GameController extends ChangeNotifier {
         version: r.version + 1,
       );
       notifyListeners();
-      _scheduleBot();
+      _scheduleBot(
+        delay: outcome.captured
+            ? const Duration(milliseconds: 1650)
+            : Duration(milliseconds: 900 + (dice >= 4 ? 300 : 0)),
+      );
       return;
     }
 
@@ -727,7 +731,11 @@ class GameController extends ChangeNotifier {
     );
     _secondsLeft = AppConfig.turnSeconds;
     notifyListeners();
-    _scheduleBot();
+    _scheduleBot(
+      delay: outcome.captured
+          ? const Duration(milliseconds: 1650)
+          : Duration(milliseconds: 900 + (dice >= 4 ? 300 : 0)),
+    );
   }
 
   void _passTurn() {
@@ -750,7 +758,7 @@ class GameController extends ChangeNotifier {
     _scheduleBot();
   }
 
-  void _scheduleBot() {
+  void _scheduleBot({Duration delay = const Duration(milliseconds: 900)}) {
     _botTimer?.cancel();
     final RoomState? r = _room;
     if (r == null || !r.isPlaying || isOnline || _disposed) return;
@@ -758,7 +766,7 @@ class GameController extends ChangeNotifier {
     if (!bot) return;
     final bool mustRoll = r.dice == null && !r.awaitingMove;
     if (!mustRoll) return;
-    _botTimer = Timer(const Duration(milliseconds: 900), () {
+    _botTimer = Timer(delay, () {
       if (_disposed) return;
       final RoomState? current = _room;
       if (current == null || !current.isPlaying) return;
