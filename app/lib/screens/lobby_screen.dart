@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:ludo_room/models/room_state.dart';
 import 'package:ludo_room/screens/game_screen.dart';
 import 'package:ludo_room/screens/room_leaderboard_screen.dart';
+import 'package:ludo_room/services/buddies_store.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/state/game_controller.dart';
 import 'package:ludo_room/theme/app_theme.dart';
@@ -70,6 +71,166 @@ class _LobbyScreenState extends State<LobbyScreen> {
       SnackBar(
         content: Text('Invite copied! Share code ${room.code} with friends.'),
       ),
+    );
+  }
+
+  void _openBuddiesModal(RoomState room) {
+    final BuddiesStore store = BuddiesStore.instance;
+    store.init();
+    final TextEditingController searchCtrl = TextEditingController();
+    final TextEditingController addCtrl = TextEditingController();
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (BuildContext ctx) {
+        return DefaultTabController(
+          length: 2,
+          child: StatefulBuilder(
+            builder: (BuildContext mCtx, StateSetter setMState) {
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  0,
+                  18,
+                  MediaQuery.of(mCtx).viewInsets.bottom + 20,
+                ),
+                child: SizedBox(
+                  height: 390,
+                  child: Column(
+                    children: <Widget>[
+                      TabBar(
+                        labelColor: AppColors.primary,
+                        indicatorColor: AppColors.primary,
+                        tabs: <Tab>[
+                          Tab(text: 'Buddies (${store.buddies.length})'),
+                          const Tab(text: 'Share Code'),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: TabBarView(
+                          children: <Widget>[
+                            ListenableBuilder(
+                              listenable: store,
+                              builder: (BuildContext _, Widget? _) {
+                                final String q =
+                                    searchCtrl.text.trim().toLowerCase();
+                                final List<Buddy> filtered = store.buddies
+                                    .where((Buddy b) =>
+                                        q.isEmpty ||
+                                        b.name.toLowerCase().contains(q))
+                                    .toList();
+                                return Column(
+                                  children: <Widget>[
+                                    Row(
+                                      children: <Widget>[
+                                        Expanded(
+                                          child: TextField(
+                                            controller: addCtrl,
+                                            decoration: const InputDecoration(
+                                              hintText: 'Add friend name...',
+                                              isDense: true,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        FilledButton(
+                                          onPressed: () async {
+                                            await store.addBuddy(addCtrl.text);
+                                            addCtrl.clear();
+                                            setMState(() {});
+                                          },
+                                          child: const Text('Add'),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextField(
+                                      controller: searchCtrl,
+                                      onChanged: (_) => setMState(() {}),
+                                      decoration: const InputDecoration(
+                                        hintText: 'Search your buddy...',
+                                        prefixIcon: Icon(Icons.search_rounded),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Expanded(
+                                      child: filtered.isEmpty
+                                          ? const Center(
+                                              child: Text(
+                                                'No buddies yet! Add a friend above.',
+                                                textAlign: TextAlign.center,
+                                              ),
+                                            )
+                                          : ListView.builder(
+                                              itemCount: filtered.length,
+                                              itemBuilder:
+                                                  (BuildContext _, int i) {
+                                                final Buddy b = filtered[i];
+                                                return ListTile(
+                                                  leading: AvatarCircle(
+                                                    name: b.name,
+                                                    seat: b.seat,
+                                                    size: 36,
+                                                  ),
+                                                  title: Text(b.name),
+                                                  trailing: FilledButton.tonal(
+                                                    onPressed: () {
+                                                      _copyInvite(room);
+                                                      Navigator.of(mCtx).pop();
+                                                    },
+                                                    child: const Text('Invite'),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: <Widget>[
+                                Text(
+                                  room.code,
+                                  style: const TextStyle(
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 4,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Share this code with friends so they can join or rejoin anytime.',
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 18),
+                                AppButton(
+                                  label: 'Copy Invite Link',
+                                  icon: Icons.copy_rounded,
+                                  onPressed: () {
+                                    _copyInvite(room);
+                                    Navigator.of(mCtx).pop();
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -339,12 +500,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               ),
                             ),
                             title: const Text('Empty seat'),
-                            subtitle: const Text('Tap to copy invite code'),
+                            subtitle: const Text('Tap to invite buddies'),
                             trailing: const Icon(
                               Icons.add_circle_outline_rounded,
                               color: AppColors.primary,
                             ),
-                            onTap: () => _copyInvite(room),
+                            onTap: () => _openBuddiesModal(room),
                           ),
                         ),
                       );

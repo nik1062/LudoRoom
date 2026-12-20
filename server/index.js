@@ -909,6 +909,16 @@ io.on('connection', async (socket) => {
       const code = String(data.code || '').trim().toUpperCase();
       const playerName = cleanName(data.name, name());
       let room = rooms.get(code);
+      if (room && room.status === 'finished' && room.players.every((p) => !p.connected || p.bot)) {
+        clearTimers(room);
+        room = createRoomShell({
+          code: room.code,
+          hostId: uid(),
+          playerCount: room.playerCount || 4,
+        });
+        rooms.set(code, room);
+        logLine(room, 'Saved room reset to lobby for new match');
+      }
       if (!room && savedRooms.has(code)) {
         const saved = savedRooms.get(code);
         room = createRoomShell({

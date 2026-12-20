@@ -21,6 +21,7 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
   final AppState _app = AppState.instance;
   late bool _joinTab;
   int _players = 4;
+  int _tokenSkin = 0; // 0: Classic Pin, 1: Crown, 2: Gem
 
   @override
   void initState() {
@@ -180,7 +181,7 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        'Select token color',
+                        'Select token color & skin',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 12),
@@ -230,6 +231,41 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                             ),
                           );
                         }),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: <Widget>[
+                          for (int s = 0; s < 3; s++)
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: ChoiceChip(
+                                  label: Text(
+                                    const <String>['Classic Pin', 'Crown', 'Gem'][s],
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  selected: _tokenSkin == s,
+                                  onSelected: (_) =>
+                                      setState(() => _tokenSkin = s),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.palette_outlined,
+                            size: 16,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Board Theme: Default (Free)',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ],
                   ),
