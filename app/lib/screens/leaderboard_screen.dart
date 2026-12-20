@@ -278,12 +278,6 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                   ),
                 );
               }),
-            const SizedBox(height: 12),
-            Text(
-              'Stats are stored on this device. Add Firebase keys to sync across phones.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
           ],
         ),
       ),

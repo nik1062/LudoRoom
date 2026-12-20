@@ -76,7 +76,7 @@ class AppState extends ChangeNotifier {
       case AuthMode.guest:
         return 'Guest account';
       case AuthMode.offline:
-        return 'Offline account (Firebase not configured)';
+        return 'Local account';
       case AuthMode.none:
         return 'Not signed in';
     }

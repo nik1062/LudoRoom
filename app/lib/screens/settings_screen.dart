@@ -1,4 +1,5 @@
 ﻿import 'package:flutter/material.dart';
+import 'package:ludo_room/config/app_config.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/theme/app_theme.dart';
 
@@ -28,40 +29,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() {});
   }
 
-  void _editServerUrl() {
-    final TextEditingController ctrl =
-        TextEditingController(text: _app.serverUrl);
+  void _showWhatsNew() {
     showDialog<void>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Game server URL'),
+        title: Text("What's New in v${AppConfig.appVersion}"),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'Server'),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              "Use your computer's LAN IP so every phone can reach it. 10.0.2.2 works on the Android emulator.",
-              style: Theme.of(ctx).textTheme.bodySmall,
-            ),
-          ],
+          children: AppConfig.whatsNew.map((String item) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(item)),
+                ],
+              ),
+            );
+          }).toList(),
         ),
         actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
           FilledButton(
-            onPressed: () {
-              _app.setServerUrl(ctrl.text);
-              Navigator.of(ctx).pop();
-            },
-            child: const Text('Save'),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Got it'),
           ),
         ],
       ),
@@ -126,10 +123,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final String uidShort = _app.uid.length > 6
-        ? '${_app.uid.substring(0, 6)}_'
-        : _app.uid;
-
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
@@ -186,39 +179,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            Text('Game server', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Card(
-              child: Column(
-                children: <Widget>[
-                  ListTile(
-                    leading: const _SettingIcon(icon: Icons.dns_outlined),
-                    title: const Text('Server URL'),
-                    subtitle: Text(_app.serverUrl),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: _editServerUrl,
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const _SettingIcon(icon: Icons.sensors_rounded),
-                    title: const Text('Test connection'),
-                    subtitle: const Text(
-                      'Checks that the Socket.io server is reachable',
-                    ),
-                    trailing: const Icon(
-                      Icons.play_circle_outline_rounded,
-                      color: AppColors.primary,
-                    ),
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Configured server: ${_app.serverUrl}'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
             Text('Account', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 8),
             Card(
@@ -228,10 +188,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     leading: const _SettingIcon(icon: Icons.person_outline),
                     title: Text(_app.name),
                     subtitle: Text(_app.authLabel),
-                    trailing: Text(
-                      uidShort,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
                   ),
                   const Divider(height: 1),
                   ListTile(
@@ -262,26 +218,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            Text('About', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Updates & About',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 8),
             Card(
               child: Column(
                 children: <Widget>[
                   ListTile(
-                    leading: const _SettingIcon(icon: Icons.cloud_outlined),
-                    title: const Text('Firebase'),
-                    subtitle: Text(
-                      _app.firebaseReady
-                          ? 'Connected'
-                          : 'Not configured — running in local mode',
+                    leading:
+                        const _SettingIcon(icon: Icons.system_update_rounded),
+                    title: const Text('App Version & Updates'),
+                    subtitle: const Text(
+                      'Version ${AppConfig.appVersion} · build ${AppConfig.appBuild}',
                     ),
-                    trailing: const Icon(Icons.info_outline_rounded),
-                  ),
-                  const Divider(height: 1),
-                  const ListTile(
-                    leading: _SettingIcon(icon: Icons.info_outline_rounded),
-                    title: Text('Ludo Room'),
-                    subtitle: Text('Version 1.0.0 · build 1'),
+                    trailing: const Chip(label: Text("What's new")),
+                    onTap: _showWhatsNew,
                   ),
                   const Divider(height: 1),
                   const ListTile(
@@ -293,12 +246,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'Voice, video and music DJ arrive in V2.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

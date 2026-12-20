@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: ludo-room-server
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TURN_SECONDS
+        value: 30
+      - key: SOCKET_CORS_ORIGIN
+        value: "*"

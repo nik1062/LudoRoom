@@ -401,29 +401,6 @@ class _AuthScreenState extends State<AuthScreen> {
                                       ),
                                     ),
                                   ),
-                                  if (!_app.firebaseReady) ...<Widget>[
-                                    const SizedBox(height: 14),
-                                    Row(
-                                      children: <Widget>[
-                                        Icon(
-                                          Icons.wifi_off_rounded,
-                                          size: 16,
-                                          color: dark
-                                              ? AppColors.darkMuted
-                                              : AppColors.textMuted,
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            'Local mode — add Firebase keys to enable cloud login',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),

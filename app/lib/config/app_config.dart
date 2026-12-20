@@ -54,5 +54,12 @@ class AppConfig {
   /// Reconnect grace window (F-4.3).
   static const int reconnectSeconds = 30;
 
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.0.1';
+  static const int appBuild = 2;
+
+  static const List<String> whatsNew = <String>[
+    'Redesigned purple UI across Auth, Home, Lobby, Board, Leaderboard & Settings.',
+    'Added token color picker (Red, Green, Yellow, Blue) and Classic / Quick modes.',
+    'Added royal-blue game board, animated turn indicator, and quick quit controls.',
+  ];
 }

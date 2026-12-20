@@ -331,41 +331,6 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                       ? null
                       : () => _createRoom(online: false),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      size: 16,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Online rooms need the game server running. Offline games work with no internet at all.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: <Widget>[
-                    const Icon(
-                      Icons.dns_outlined,
-                      size: 16,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Game server: ${_app.serverUrl}\nChange it in Settings if your friends host the server.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
                 if (_controller.error != null) ...<Widget>[
                   const SizedBox(height: 14),
                   Container(
@@ -458,24 +423,6 @@ class _CreateJoinScreenState extends State<CreateJoinScreen> {
                     Expanded(
                       child: Text(
                         'Reconnecting within 30 seconds keeps your seat in the game.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.dns_outlined,
-                      size: 16,
-                      color: AppColors.textMuted,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Game server: ${_app.serverUrl}\nChange it in Settings if your friends host the server.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
