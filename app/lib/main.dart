@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/splash_screen.dart';
 import 'state/app_state.dart';
 import 'state/game_controller.dart';
 import 'theme/app_theme.dart';
@@ -44,7 +45,9 @@ class LudoRoomApp extends StatelessWidget {
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: app.darkMode ? ThemeMode.dark : ThemeMode.light,
-          home: const _AuthGate(),
+          home: SplashScreen(
+            nextBuilder: (BuildContext _) => const _AuthGate(),
+          ),
           builder: (BuildContext context, Widget? child) {
             final MediaQueryData data = MediaQuery.of(context);
             return MediaQuery(
