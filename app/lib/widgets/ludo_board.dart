@@ -13,6 +13,7 @@ class BoardTokenSpot {
     required this.center,
     required this.movable,
     required this.inBase,
+    this.finished = false,
   });
 
   final int seat;
@@ -20,6 +21,7 @@ class BoardTokenSpot {
   final Offset center;
   final bool movable;
   final bool inBase;
+  final bool finished;
 }
 
 /// Fully drawn 15x15 Ludo board with tappable tokens.
@@ -92,6 +94,7 @@ class LudoBoard extends StatelessWidget {
           center: BoardGeometry.tokenCell(seat, i, pos) * cell,
           movable: seat == turnSeat && movable.contains(i),
           inBase: pos < 0,
+          finished: pos >= BoardGeometry.kHomeStepValue,
         ));
       }
     }
@@ -99,14 +102,14 @@ class LudoBoard extends StatelessWidget {
     // Fan out tokens that share a cell so every token stays tappable.
     final Map<String, List<BoardTokenSpot>> groups = <String, List<BoardTokenSpot>>{};
     for (final BoardTokenSpot spot in raw) {
-      if (spot.inBase) continue;
+      if (spot.inBase || spot.finished) continue;
       final String key =
           '${(spot.center.dx / cell).round()}:${(spot.center.dy / cell).round()}';
       groups.putIfAbsent(key, () => <BoardTokenSpot>[]).add(spot);
     }
     final List<BoardTokenSpot> result = <BoardTokenSpot>[];
     for (final BoardTokenSpot spot in raw) {
-      if (spot.inBase) {
+      if (spot.inBase || spot.finished) {
         result.add(spot);
         continue;
       }
@@ -122,6 +125,7 @@ class LudoBoard extends StatelessWidget {
         center: spot.center + nudge,
         movable: spot.movable,
         inBase: false,
+        finished: false,
       ));
     }
     return result;
@@ -339,7 +343,7 @@ class LudoBoardPainter extends CustomPainter {
   void _paintTokens(Canvas canvas) {
     for (final BoardTokenSpot spot in spots) {
       final Color color = AppColors.seat(spot.seat);
-      final double radius = cell * 0.38;
+      final double radius = spot.finished ? cell * 0.25 : cell * 0.38;
 
       if (spot.movable) {
         canvas.drawCircle(
