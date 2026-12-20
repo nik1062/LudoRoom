@@ -58,6 +58,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/images/app_logo.png
+
   # Poppins (SIL Open Font License 1.1) — the typeface chosen in design.md.
   fonts:
     - family: Poppins
