@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:ludo_room/screens/create_join_screen.dart';
 import 'package:ludo_room/screens/game_over_screen.dart';
 import 'package:ludo_room/screens/game_screen.dart';
@@ -630,6 +630,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
+                              ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: AppColors.danger,
+                                ),
+                                tooltip: 'Remove Room Access',
+                                onPressed: () async {
+                                  final bool? ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (BuildContext ctx) => AlertDialog(
+                                      title: Text('Remove ${rec.code}?'),
+                                      content: const Text(
+                                        'This removes your access to the room. Player stats and room match data are preserved.',
+                                      ),
+                                      actions: <Widget>[
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(true),
+                                          child: const Text('Remove'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (ok == true) {
+                                    await _saved.deleteRoom(rec.code);
+                                  }
+                                },
                               ),
                               FilledButton.tonal(
                                 onPressed: () => _rejoinSaved(rec),

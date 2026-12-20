@@ -50,6 +50,7 @@ class GameController extends ChangeNotifier {
 
   bool _connecting = false;
   bool _rolling = false;
+  bool _allowBots = true;
   String? _error;
   String? _notice;
   int _mySeat = -1;
@@ -69,6 +70,7 @@ class GameController extends ChangeNotifier {
   bool get isOnline => _mode == GameMode.online;
   bool get connecting => _connecting;
   bool get rolling => _rolling;
+  bool get allowBots => _allowBots;
   String? get error => _error;
   String? get notice => _notice;
   int get mySeat => _mySeat;
@@ -214,11 +216,19 @@ class GameController extends ChangeNotifier {
     });
   }
 
+  void setAllowBots(bool value) {
+    if (_allowBots == value) return;
+    _allowBots = value;
+    notifyListeners();
+  }
+
   Future<bool> createRoom({
     required int players,
     required bool online,
+    bool allowBots = true,
   }) async {
     resetRoom(notify: false);
+    _allowBots = allowBots;
     _statsRecorded = false;
     _sixStreak = 0;
     _sixStreakSeat = -1;
@@ -442,6 +452,11 @@ class GameController extends ChangeNotifier {
   Future<void> addBot() async {
     final RoomState? r = _room;
     if (r == null || !r.isLobby) return;
+    if (!_allowBots) {
+      _notice = 'Bots are disabled for this room.';
+      notifyListeners();
+      return;
+    }
     if (isOnline) {
       final Map<String, dynamic> reply = await _socket?.addBot() ??
           <String, dynamic>{'ok': false, 'error': 'Not connected.'};
@@ -728,7 +743,12 @@ class GameController extends ChangeNotifier {
       return;
     }
 
-    final int next = engine.nextSeat(seat);
+    int next = engine.nextSeat(seat);
+    if (r.players.length >= 2) {
+      for (int k = 0; k < 4 && r.playerBySeat(next) == null; k++) {
+        next = engine.nextSeat(next);
+      }
+    }
     _sixStreak = 0;
     _sixStreakSeat = -1;
     _room = r.copyWith(

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ludo_room/models/room_state.dart';
 import 'package:ludo_room/screens/game_screen.dart';
@@ -511,7 +511,27 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       );
                     }),
                     const SizedBox(height: 12),
+                    if (_controller.isHost) ...<Widget>[
+                      Card(
+                        child: SwitchListTile(
+                          value: _controller.allowBots,
+                          onChanged: _controller.setAllowBots,
+                          title: const Text('Enable Bots'),
+                          subtitle: Text(
+                            _controller.allowBots
+                                ? 'Allow AI bots to fill empty seats'
+                                : 'Start with joined players only (2–4)',
+                          ),
+                          secondary: const Icon(
+                            Icons.smart_toy_outlined,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     if (_controller.isHost &&
+                        _controller.allowBots &&
                         room.players.length < 4) ...<Widget>[
                       AppButton(
                         label: 'Add Bot',

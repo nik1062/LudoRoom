@@ -50,6 +50,7 @@ class SavedRoomRecord {
     required this.playerCount,
     required this.lastActivity,
     required this.online,
+    this.deleted = false,
     this.leaderboard = const <RoomLeaderboardEntry>[],
   });
 
@@ -57,12 +58,14 @@ class SavedRoomRecord {
   final int playerCount;
   final int lastActivity;
   final bool online;
+  final bool deleted;
   final List<RoomLeaderboardEntry> leaderboard;
 
   SavedRoomRecord copyWith({
     int? playerCount,
     int? lastActivity,
     bool? online,
+    bool? deleted,
     List<RoomLeaderboardEntry>? leaderboard,
   }) {
     return SavedRoomRecord(
@@ -70,6 +73,7 @@ class SavedRoomRecord {
       playerCount: playerCount ?? this.playerCount,
       lastActivity: lastActivity ?? this.lastActivity,
       online: online ?? this.online,
+      deleted: deleted ?? this.deleted,
       leaderboard: leaderboard ?? this.leaderboard,
     );
   }
@@ -79,6 +83,7 @@ class SavedRoomRecord {
         'playerCount': playerCount,
         'lastActivity': lastActivity,
         'online': online,
+        'deleted': deleted,
         'leaderboard': leaderboard.map((RoomLeaderboardEntry e) => e.toJson()).toList(),
       };
 
@@ -89,6 +94,7 @@ class SavedRoomRecord {
       playerCount: (json['playerCount'] as num?)?.toInt() ?? 4,
       lastActivity: (json['lastActivity'] as num?)?.toInt() ?? 0,
       online: json['online'] == true,
+      deleted: json['deleted'] == true,
       leaderboard: rawLb
           .whereType<Map<dynamic, dynamic>>()
           .map((Map<dynamic, dynamic> m) =>
@@ -107,10 +113,22 @@ class SavedRoomsStore extends ChangeNotifier {
   bool _loaded = false;
 
   List<SavedRoomRecord> get rooms {
-    final List<SavedRoomRecord> list = _rooms.values.toList()
+    final List<SavedRoomRecord> list = _rooms.values
+        .where((SavedRoomRecord r) => !r.deleted)
+        .toList()
       ..sort((SavedRoomRecord a, SavedRoomRecord b) =>
           b.lastActivity.compareTo(a.lastActivity));
     return list;
+  }
+
+  /// Revokes access to a saved room while retaining its record & player stats.
+  Future<void> deleteRoom(String code) async {
+    await init();
+    final SavedRoomRecord? existing = _rooms[code];
+    if (existing == null) return;
+    _rooms[code] = existing.copyWith(deleted: true);
+    await _persist();
+    notifyListeners();
   }
 
   List<RoomLeaderboardEntry> leaderboardFor(String code) {
