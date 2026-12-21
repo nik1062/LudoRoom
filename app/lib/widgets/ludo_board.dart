@@ -54,8 +54,8 @@ class _ActiveMoveAnim {
   bool get isSniperCut => hasCapture && hopCount >= 6;
 }
 
-class _BoardOverlayEffects {
-  const _BoardOverlayEffects({
+class BoardOverlayEffects {
+  const BoardOverlayEffects({
     this.pacManCenter,
     this.pacManSeat,
     this.pacManAngle = 0,
@@ -377,7 +377,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
     }
 
     // Override animated attacker (and victim, if any) positions.
-    _BoardOverlayEffects effects = const _BoardOverlayEffects();
+    BoardOverlayEffects effects = const BoardOverlayEffects();
     final List<Offset> pathPx = <Offset>[
       for (final int p in anim.pathPositions)
         BoardGeometry.tokenCell(anim.attackerSeat, anim.attackerIndex, p) * cell,
@@ -429,7 +429,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
         final Offset pos = _sampleHop(approachPath, ht, cell);
         _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, pos);
         _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
-        effects = _BoardOverlayEffects(
+        effects = BoardOverlayEffects(
           aimCenter: targetPx,
           aimProgress: ht,
         );
@@ -444,7 +444,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           scale: 1.0 + math.sin(dt * math.pi) * 0.22,
         );
         _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
-        effects = _BoardOverlayEffects(
+        effects = BoardOverlayEffects(
           aimCenter: targetPx,
           aimProgress: 1.0,
           trailStart: preTarget,
@@ -468,7 +468,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           bulletPos,
           scale: 0.92,
         );
-        effects = _BoardOverlayEffects(
+        effects = BoardOverlayEffects(
           trailStart: targetPx,
           trailEnd: bulletPos,
           trailColor: AppColors.seat(anim.victimSeat!),
@@ -524,7 +524,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           hidden: true,
         );
         _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
-        effects = _BoardOverlayEffects(
+        effects = BoardOverlayEffects(
           pacManCenter: pacPos,
           pacManSeat: anim.attackerSeat,
           pacManAngle: faceAngle,
@@ -550,7 +550,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           scale: (1.0 - et * 0.85).clamp(0.15, 1.0),
           hidden: et > 0.88,
         );
-        effects = _BoardOverlayEffects(
+        effects = BoardOverlayEffects(
           pacManCenter: targetPx,
           pacManSeat: anim.attackerSeat,
           pacManAngle: faceAngle,
@@ -575,7 +575,7 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
           scale: 0.4 + bt * 0.55,
         );
         if (bt < 0.65) {
-          effects = _BoardOverlayEffects(
+          effects = BoardOverlayEffects(
             pacManCenter: targetPx,
             pacManSeat: anim.attackerSeat,
             pacManAngle: faceAngle,
@@ -655,11 +655,11 @@ class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
 class _BoardBuildResult {
   const _BoardBuildResult({
     required this.spots,
-    this.effects = const _BoardOverlayEffects(),
+    this.effects = const BoardOverlayEffects(),
   });
 
   final List<BoardTokenSpot> spots;
-  final _BoardOverlayEffects effects;
+  final BoardOverlayEffects effects;
 }
 
 class LudoBoardPainter extends CustomPainter {
@@ -668,7 +668,7 @@ class LudoBoardPainter extends CustomPainter {
     required this.spots,
     required this.cell,
     this.pulse = 0,
-    this.effects = const _BoardOverlayEffects(),
+    this.effects = const BoardOverlayEffects(),
     this.animating = false,
   });
 
@@ -676,7 +676,7 @@ class LudoBoardPainter extends CustomPainter {
   final List<BoardTokenSpot> spots;
   final double cell;
   final double pulse;
-  final _BoardOverlayEffects effects;
+  final BoardOverlayEffects effects;
   final bool animating;
 
   static const Color _boardPaper = Color(0xFFFFFDF7);
