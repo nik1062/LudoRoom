@@ -26,10 +26,14 @@ class DiceWidget extends StatefulWidget {
 }
 
 class _DiceWidgetState extends State<DiceWidget>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 520),
+  );
+  late final AnimationController _landController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
   );
 
   @override
@@ -42,40 +46,77 @@ class _DiceWidgetState extends State<DiceWidget>
   void didUpdateWidget(covariant DiceWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.rolling && !_controller.isAnimating) {
+      _landController.stop();
+      _landController.value = 0;
       _controller.repeat();
     } else if (!widget.rolling && _controller.isAnimating) {
       _controller
         ..stop()
         ..value = 0;
+      _landController.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _landController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _controller,
+      animation: Listenable.merge(<Listenable>[_controller, _landController]),
       builder: (BuildContext context, Widget? _) {
         final bool spinning = widget.rolling;
-        final double angle = spinning ? _controller.value * math.pi * 4 : 0;
+        final double t = _controller.value;
+        final double landT = _landController.value;
+
+        // Launch into the air, tumble, and land with a subtle bounce.
+        final double arc = spinning ? math.sin(t * math.pi) : 0.0;
+        final double landBounce = (!spinning && _landController.isAnimating)
+            ? math.sin(landT * math.pi)
+            : 0.0;
+
+        final double liftY = spinning
+            ? -arc * widget.size * 0.42
+            : landBounce * 4.0;
+        final double scale = spinning
+            ? 1.0 + arc * 0.24
+            : 1.0 - landBounce * 0.08;
+        final double angleZ = spinning ? t * math.pi * 4 : 0.0;
+        final double tiltX = spinning ? math.sin(t * math.pi * 2) * 0.45 : 0.0;
+        final double tiltY = spinning ? math.cos(t * math.pi * 2) * 0.45 : 0.0;
+
         final int face = spinning
-            ? 1 + ((_controller.value * 6).floor() % 6)
+            ? 1 + ((t * 6).floor() % 6)
             : (widget.value ?? 0);
+
+        final Matrix4 transform = Matrix4.identity()
+          ..setEntry(3, 2, 0.002)
+          ..translateByDouble(0.0, liftY, 0.0, 1.0)
+          ..scaleByDouble(scale, scale, 1.0, 1.0)
+          ..rotateX(tiltX)
+          ..rotateY(tiltY)
+          ..rotateZ(angleZ);
+
+        // Keep rolled numbers crisp and readable even while awaiting move.
+        final double opacity = (widget.enabled || spinning || face != 0)
+            ? 1.0
+            : 0.45;
+
         return Semantics(
           button: widget.enabled,
           label: face == 0 ? 'Roll dice' : 'Dice shows $face',
           child: GestureDetector(
             onTap: widget.enabled ? widget.onTap : null,
             child: AnimatedOpacity(
-              opacity: widget.enabled ? 1 : 0.45,
-              duration: const Duration(milliseconds: 200),
-              child: Transform.rotate(
-                angle: angle,
+              opacity: opacity,
+              duration: const Duration(milliseconds: 180),
+              child: Transform(
+                alignment: Alignment.center,
+                transform: transform,
                 child: Container(
                   width: widget.size,
                   height: widget.size,
@@ -89,10 +130,12 @@ class _DiceWidgetState extends State<DiceWidget>
                     boxShadow: <BoxShadow>[
                       BoxShadow(
                         color: AppColors.primary.withValues(
-                          alpha: widget.enabled ? 0.28 : 0.10,
+                          alpha: spinning
+                              ? 0.16
+                              : (widget.enabled ? 0.28 : 0.14),
                         ),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
+                        blurRadius: spinning ? 24 : 18,
+                        offset: Offset(0, spinning ? 16 : 8),
                       ),
                     ],
                   ),

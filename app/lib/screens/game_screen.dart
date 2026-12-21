@@ -1,4 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:ludo_room/models/room_state.dart';
 import 'package:ludo_room/screens/chat_screen.dart';
 import 'package:ludo_room/screens/game_over_screen.dart';
@@ -20,6 +22,8 @@ class _GameScreenState extends State<GameScreen> {
   final GameController _controller = GameController.instance;
   final AppState _app = AppState.instance;
   bool _isChatOpen = false;
+  bool _resultBannerDone = false;
+  Timer? _resultTimer;
 
   @override
   void initState() {
@@ -28,11 +32,24 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final RoomState? r = _controller.room;
+    if (r != null && r.isFinished && !_resultBannerDone && _resultTimer == null) {
+      _resultTimer = Timer(const Duration(seconds: 2), () {
+        if (!mounted) return;
+        setState(() => _resultBannerDone = true);
+      });
+    } else if (r == null || !r.isFinished) {
+      _resultTimer?.cancel();
+      _resultTimer = null;
+      _resultBannerDone = false;
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
+    _resultTimer?.cancel();
     _controller.removeListener(_onControllerChanged);
     super.dispose();
   }
@@ -188,7 +205,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) {
     final RoomState? room = _controller.room;
-    if (room != null && room.isFinished) {
+    if (room != null && room.isFinished && _resultBannerDone) {
       return const GameOverScreen();
     }
 
@@ -313,27 +330,27 @@ class _GameScreenState extends State<GameScreen> {
                       child: Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+                            horizontal: 4,
+                            vertical: 2,
                           ),
                           child: Container(
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(18),
                               border: Border.all(
                                 color: AppColors.accent,
-                                width: 2.5,
+                                width: 2,
                               ),
                               boxShadow: <BoxShadow>[
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.35),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
                                 ),
                               ],
                             ),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(16),
                               child: LudoBoard(
                                 room: room,
                                 movable: _controller.movableTokens,
@@ -546,9 +563,114 @@ class _GameScreenState extends State<GameScreen> {
               onClose: _closeChat,
               isOpen: _isChatOpen,
             ),
+            if (room != null && room.isFinished && !_resultBannerDone)
+              Positioned.fill(
+                child: _MatchResultBanner(
+                  winnerSeat: room.winnerSeat ?? 0,
+                  mySeat: _controller.mySeat,
+                  isLocalPassAndPlay: _controller.isLocalPassAndPlay,
+                  onContinue: () {
+                    _resultTimer?.cancel();
+                    setState(() => _resultBannerDone = true);
+                  },
+                ),
+              ),
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _MatchResultBanner extends StatelessWidget {
+  const _MatchResultBanner({
+    required this.winnerSeat,
+    required this.mySeat,
+    required this.isLocalPassAndPlay,
+    required this.onContinue,
+  });
+
+  final int winnerSeat;
+  final int mySeat;
+  final bool isLocalPassAndPlay;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color seatColor = AppColors.seat(winnerSeat);
+    final String seatName = AppColors.seatNames[winnerSeat % 4];
+    final bool iWon = !isLocalPassAndPlay && mySeat >= 0 && winnerSeat == mySeat;
+
+    final String headline = isLocalPassAndPlay || mySeat < 0
+        ? '$seatName Won!'
+        : (iWon ? 'You Won!' : 'You Lost');
+    final String sub = isLocalPassAndPlay || mySeat < 0
+        ? 'Victory for $seatName team'
+        : (iWon ? 'All 4 tokens home!' : '$seatName finished first');
+
+    return GestureDetector(
+      onTap: onContinue,
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.65),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: iWon || isLocalPassAndPlay || mySeat < 0
+                  ? <Color>[seatColor, AppColors.primaryDark]
+                  : const <Color>[Color(0xFF3A2D5C), Color(0xFF1F1638)],
+            ),
+            borderRadius: BorderRadius.circular(AppRadii.card),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.35),
+              width: 2,
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 28,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                iWon || isLocalPassAndPlay || mySeat < 0
+                    ? Icons.emoji_events_rounded
+                    : Icons.sentiment_dissatisfied_rounded,
+                size: 56,
+                color: iWon || isLocalPassAndPlay || mySeat < 0
+                    ? AppColors.accent
+                    : Colors.white70,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                headline,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Colors.white70,
+                    ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
