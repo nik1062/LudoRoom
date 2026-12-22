@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:ludo_room/config/app_config.dart';
 import 'package:ludo_room/services/update_service.dart';
 import 'package:ludo_room/state/app_state.dart';
@@ -54,8 +55,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
         return;
       }
+      if (_versionTapCount > 1) return;
     }
-    _showWhatsNew();
+    if (_updates.hasUpdate) {
+      _showUpdateDialog(_updates.available!);
+    } else {
+      _showWhatsNew();
+    }
+  }
+
+  void _showUpdateDialog(UpdateInfo info) {
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: Text('Update Available (v${info.version})'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            ...info.notes.map((String n) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('• $n'),
+                )),
+            const SizedBox(height: 8),
+            SelectableText(
+              info.downloadUrl,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              final ScaffoldMessengerState messenger =
+                  ScaffoldMessenger.of(context);
+              final NavigatorState nav = Navigator.of(ctx);
+              await Clipboard.setData(ClipboardData(text: info.downloadUrl));
+              if (!mounted) return;
+              nav.pop();
+              messenger.showSnackBar(
+                const SnackBar(
+                  content: Text('Download link copied — open it in your browser'),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy_rounded, size: 16),
+            label: const Text('Copy Link'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _testServerConnection() async {
@@ -428,7 +485,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     trailing: _updates.hasUpdate
                         ? FilledButton(
-                            onPressed: _showWhatsNew,
+                            onPressed: () =>
+                                _showUpdateDialog(_updates.available!),
                             child: const Text('Update'),
                           )
                         : const Chip(label: Text("What's new")),

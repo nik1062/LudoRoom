@@ -120,7 +120,11 @@ class AppState extends ChangeNotifier {
     _hapticsOn = _store.getBool('hapticsOn', fallback: true);
     _unlockWithSixOnly = _store.getBool('unlockWithSixOnly');
     final String? savedServerUrl = _store.getString('serverUrl')?.trim();
-    _serverUrl = (savedServerUrl != null && savedServerUrl.isNotEmpty)
+    final bool isLegacyEmulatorUrl =
+        savedServerUrl == 'http://10.0.2.2:4000';
+    _serverUrl = (savedServerUrl != null &&
+            savedServerUrl.isNotEmpty &&
+            !isLegacyEmulatorUrl)
         ? savedServerUrl
         : AppConfig.defaultServerUrl;
     _avatarSeat = _store.getInt('avatarSeat');

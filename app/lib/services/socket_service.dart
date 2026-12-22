@@ -54,7 +54,7 @@ class SocketService {
   String get _base => url.replaceAll(RegExp(r'/+$'), '');
 
   io.OptionBuilder _options() => io.OptionBuilder()
-      .setTransports(<String>['websocket'])
+      .setTransports(<String>['websocket', 'polling'])
       .disableAutoConnect()
       .enableReconnection()
       .setReconnectionAttempts(12)
@@ -67,7 +67,7 @@ class SocketService {
       });
 
   /// Connects, proves the session, then opens the chat channel.
-  Future<bool> connect({Duration timeout = const Duration(seconds: 7)}) async {
+  Future<bool> connect({Duration timeout = const Duration(seconds: 25)}) async {
     if (_game != null && _connected) return true;
 
     final Completer<bool> completer = Completer<bool>();
