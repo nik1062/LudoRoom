@@ -119,7 +119,10 @@ class AppState extends ChangeNotifier {
     _soundOn = _store.getBool('soundOn', fallback: true);
     _hapticsOn = _store.getBool('hapticsOn', fallback: true);
     _unlockWithSixOnly = _store.getBool('unlockWithSixOnly');
-    _serverUrl = _store.getString('serverUrl') ?? AppConfig.defaultServerUrl;
+    final String? savedServerUrl = _store.getString('serverUrl')?.trim();
+    _serverUrl = (savedServerUrl != null && savedServerUrl.isNotEmpty)
+        ? savedServerUrl
+        : AppConfig.defaultServerUrl;
     _avatarSeat = _store.getInt('avatarSeat');
     _avatarId = _store.getInt('avatarId');
     _leaderboard = _store
@@ -437,6 +440,36 @@ class AppState extends ChangeNotifier {
   void feedbackTap() {
     if (_hapticsOn) {
       HapticFeedback.selectionClick();
+    }
+    if (_soundOn) {
+      SystemSound.play(SystemSoundType.click);
+    }
+  }
+
+  /// Subtle pop/tap feedback for each single-tile hop.
+  void feedbackStep() {
+    if (_hapticsOn) {
+      HapticFeedback.lightImpact();
+    }
+    if (_soundOn) {
+      SystemSound.play(SystemSoundType.click);
+    }
+  }
+
+  /// Stronger tactile feedback when a token captures an opponent.
+  void feedbackCapture() {
+    if (_hapticsOn) {
+      HapticFeedback.mediumImpact();
+    }
+    if (_soundOn) {
+      SystemSound.play(SystemSoundType.alert);
+    }
+  }
+
+  /// Tactile settle feedback when the dice lands on a face.
+  void feedbackDiceLand() {
+    if (_hapticsOn) {
+      HapticFeedback.lightImpact();
     }
     if (_soundOn) {
       SystemSound.play(SystemSoundType.click);

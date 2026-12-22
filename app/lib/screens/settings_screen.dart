@@ -1,4 +1,7 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:ludo_room/config/app_config.dart';
 import 'package:ludo_room/services/update_service.dart';
 import 'package:ludo_room/state/app_state.dart';
@@ -15,6 +18,13 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   final AppState _app = AppState.instance;
   final UpdateService _updates = UpdateService.instance;
+  late final TextEditingController _serverCtrl =
+      TextEditingController(text: _app.serverUrl);
+
+  int _versionTapCount = 0;
+  bool _devUnlocked = false;
+  bool _testingConnection = false;
+  String? _connectionStatus;
 
   @override
   void initState() {
@@ -25,9 +35,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _serverCtrl.dispose();
     _app.removeListener(_onChanged);
     _updates.removeListener(_onChanged);
     super.dispose();
+  }
+
+  void _handleVersionTap() {
+    if (!_devUnlocked) {
+      _versionTapCount += 1;
+      if (_versionTapCount >= 5) {
+        setState(() => _devUnlocked = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Developer server settings unlocked'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+        return;
+      }
+    }
+    _showWhatsNew();
+  }
+
+  Future<void> _testServerConnection() async {
+    final String raw = _serverCtrl.text.trim().replaceAll(RegExp(r'/+$'), '');
+    if (raw.isEmpty) return;
+    setState(() {
+      _testingConnection = true;
+      _connectionStatus = 'Testing...';
+    });
+    HttpClient? client;
+    try {
+      final Uri uri = Uri.parse(raw).replace(path: '/health');
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+      final HttpClientRequest req = await client.getUrl(uri);
+      final HttpClientResponse res =
+          await req.close().timeout(const Duration(seconds: 6));
+      final String body = await res.transform(utf8.decoder).join();
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        final dynamic json = jsonDecode(body);
+        final bool ok = json is Map && json['ok'] == true;
+        setState(() {
+          _connectionStatus =
+              ok ? 'Connected (HTTP 200 OK)' : 'Responded (HTTP ${res.statusCode})';
+        });
+      } else {
+        setState(() {
+          _connectionStatus = 'Error: HTTP ${res.statusCode}';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _connectionStatus = 'Failed: $e';
+      });
+    } finally {
+      client?.close(force: true);
+      if (mounted) setState(() => _testingConnection = false);
+    }
   }
 
   void _onChanged() {
@@ -365,7 +432,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: const Text('Update'),
                           )
                         : const Chip(label: Text("What's new")),
-                    onTap: _showWhatsNew,
+                    onTap: _handleVersionTap,
                   ),
                   const Divider(height: 1),
                   const ListTile(
@@ -378,6 +445,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
+            if (_devUnlocked) ...<Widget>[
+              const SizedBox(height: 18),
+              Text(
+                'Developer · Server',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      TextField(
+                        controller: _serverCtrl,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText: 'Server URL',
+                          hintText: 'https://ludoroom.onrender.com',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _testingConnection
+                                  ? null
+                                  : _testServerConnection,
+                              child: Text(
+                                _testingConnection
+                                    ? 'Testing...'
+                                    : 'Test connection',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () async {
+                                await _app.setServerUrl(_serverCtrl.text);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Server URL saved'),
+                                  ),
+                                );
+                              },
+                              child: const Text('Save'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: () async {
+                              _serverCtrl.text = AppConfig.defaultServerUrl;
+                              await _app.setServerUrl(
+                                AppConfig.defaultServerUrl,
+                              );
+                              if (!context.mounted) return;
+                              setState(() => _connectionStatus = null);
+                            },
+                            child: const Text('Reset'),
+                          ),
+                        ],
+                      ),
+                      if (_connectionStatus != null) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Text(
+                          _connectionStatus!,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

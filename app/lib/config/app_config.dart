@@ -12,11 +12,17 @@ import 'package:firebase_core/firebase_core.dart';
 class AppConfig {
   const AppConfig._();
 
-  /// Node + Socket.io game server. 10.0.2.2 is the Android emulator host.
-  static const String defaultServerUrl = String.fromEnvironment(
-    'LUDO_SERVER_URL',
-    defaultValue: 'http://10.0.2.2:4000',
-  );
+  static const String _envLudoServerUrl =
+      String.fromEnvironment('LUDO_SERVER_URL');
+  static const String _envServerUrl = String.fromEnvironment('SERVER_URL');
+
+  /// Production Render game server URL, overridable via `--dart-define=SERVER_URL=...`
+  /// or `--dart-define=LUDO_SERVER_URL=...`.
+  static String get defaultServerUrl {
+    if (_envLudoServerUrl.isNotEmpty) return _envLudoServerUrl;
+    if (_envServerUrl.isNotEmpty) return _envServerUrl;
+    return 'https://ludoroom.onrender.com';
+  }
 
   static const String fbApiKey = String.fromEnvironment('FB_API_KEY');
   static const String fbAppId = String.fromEnvironment('FB_APP_ID');

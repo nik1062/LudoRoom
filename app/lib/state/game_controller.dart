@@ -528,14 +528,16 @@ class GameController extends ChangeNotifier {
       notifyListeners();
       final Map<String, dynamic> reply = await _socket?.rollDice(newRollId()) ??
           <String, dynamic>{'ok': false, 'error': 'Not connected.'};
-      _rolling = false;
       if (reply['ok'] != true) {
+        _rolling = false;
         _setError('${reply['error'] ?? 'Could not roll the dice.'}');
         return;
       }
       final dynamic state = reply['state'];
       if (state is Map) {
         _handleRoomUpdate(RoomState.fromJson(state.cast<String, dynamic>()));
+      } else {
+        _rolling = false;
       }
       notifyListeners();
       return;

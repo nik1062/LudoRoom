@@ -443,6 +443,7 @@ class _GameScreenState extends State<GameScreen> {
                                   onTap: _rollDice,
                                   rolling: _controller.rolling,
                                   enabled: isMyTurn && !room.awaitingMove,
+                                  accentColor: AppColors.seat(room.turnSeat),
                                 ),
                               ],
                             ),
