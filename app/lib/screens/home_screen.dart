@@ -244,6 +244,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         name: _app.name,
                         seat: _app.avatarSeat,
                         size: 46,
+                        avatarId: _app.avatarId,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -630,6 +631,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                   ),
                                 ),
+                              ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: AppColors.danger,
+                                ),
+                                tooltip: 'Delete saved room',
+                                onPressed: () async {
+                                  final bool? ok = await showDialog<bool>(
+                                    context: context,
+                                    builder: (BuildContext ctx) => AlertDialog(
+                                      title: const Text('Delete saved room?'),
+                                      content: Text(
+                                        'Remove ${rec.code} and its saved history from your list?',
+                                      ),
+                                      actions: <Widget>[
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.of(ctx).pop(true),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: AppColors.danger,
+                                          ),
+                                          child: const Text('Delete'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (ok == true) {
+                                    await _saved.deleteRoom(rec.code);
+                                  }
+                                },
                               ),
                               FilledButton.tonal(
                                 onPressed: () => _rejoinSaved(rec),

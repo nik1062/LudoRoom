@@ -3,6 +3,7 @@ import 'package:ludo_room/config/app_config.dart';
 import 'package:ludo_room/services/update_service.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/theme/app_theme.dart';
+import 'package:ludo_room/widgets/player_pill.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -63,6 +64,123 @@ class _SettingsScreenState extends State<SettingsScreen> {
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _editProfileDialog() {
+    final TextEditingController nameCtrl =
+        TextEditingController(text: _app.name);
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Edit Profile'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              TextField(
+                controller: nameCtrl,
+                maxLength: 18,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Playing name',
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Choose Character',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              ListenableBuilder(
+                listenable: _app,
+                builder: (BuildContext _, Widget? _) {
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: List<Widget>.generate(kAvatarPresets.length,
+                        (int id) {
+                      final bool selected = _app.avatarId == id;
+                      return GestureDetector(
+                        onTap: () => _app.setAvatarId(id),
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.primary
+                                  : Colors.transparent,
+                              width: 2.5,
+                            ),
+                          ),
+                          child: AvatarCircle(
+                            name: _app.name,
+                            seat: _app.avatarSeat,
+                            size: 38,
+                            avatarId: id,
+                          ),
+                        ),
+                      );
+                    }),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Seat Color',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              ListenableBuilder(
+                listenable: _app,
+                builder: (BuildContext _, Widget? _) {
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: List<Widget>.generate(4, (int seat) {
+                      final bool selected = _app.avatarSeat == seat;
+                      return GestureDetector(
+                        onTap: () => _app.setAvatarSeat(seat),
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: selected
+                                  ? AppColors.primary
+                                  : Colors.transparent,
+                              width: 2.5,
+                            ),
+                          ),
+                          child: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: AppColors.seat(seat),
+                          ),
+                        ),
+                      );
+                    }),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await _app.updateName(nameCtrl.text);
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Save'),
           ),
         ],
       ),
@@ -178,9 +296,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 children: <Widget>[
                   ListTile(
-                    leading: const _SettingIcon(icon: Icons.person_outline),
+                    leading: AvatarCircle(
+                      name: _app.name,
+                      seat: _app.avatarSeat,
+                      size: 40,
+                      avatarId: _app.avatarId,
+                    ),
                     title: Text(_app.name),
-                    subtitle: Text(_app.authLabel),
+                    subtitle: Text(
+                      '${_app.authLabel} · ${kAvatarPresets[_app.avatarId % kAvatarPresets.length].label}',
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: _editProfileDialog,
+                      child: const Text('Edit'),
+                    ),
                   ),
                   const Divider(height: 1),
                   ListTile(

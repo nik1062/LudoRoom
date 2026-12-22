@@ -1487,6 +1487,32 @@ app.get('/rooms/:code/leaderboard', (req, res) => {
   res.json({ ok: true, code, entries });
 });
 
+app.delete('/rooms/saved/:code', (req, res) => {
+  const session = verifySession(
+    req.get('x-session-token') || String(req.query.token || ''),
+  );
+  if (!session) {
+    res.status(401).json({ ok: false, error: 'AUTH_REQUIRED' });
+    return;
+  }
+  const code = String(req.params.code || '').toUpperCase();
+  const saved = savedRooms.get(code);
+  if (!saved) {
+    res.status(404).json({ ok: false, error: 'Saved room not found' });
+    return;
+  }
+  const allowed =
+    saved.hostId === session.uid ||
+    (saved.leaderboard && saved.leaderboard[session.uid]);
+  if (!allowed) {
+    res.status(403).json({ ok: false, error: 'You cannot delete this room.' });
+    return;
+  }
+  savedRooms.delete(code);
+  persistSavedRooms();
+  res.json({ ok: true });
+});
+
 app.get('/rooms/:code', (_req, res) => {
   res.status(401).json({ ok: false, error: 'Room details require a seat.' });
 });
