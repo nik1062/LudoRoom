@@ -64,8 +64,8 @@ class AppConfig {
   static const int appBuild = 2;
 
   static const List<String> whatsNew = <String>[
-    'Redesigned purple UI across Auth, Home, Lobby, Board, Leaderboard & Settings.',
-    'Added token color picker (Red, Green, Yellow, Blue) and Classic / Quick modes.',
-    'Added royal-blue game board, animated turn indicator, and quick quit controls.',
+    'Step-by-step goti hopping animation along the board path.',
+    'Upgraded 3D glossy dice with recessed pips and smooth roll physics.',
+    'Automatic connection to the live server out of the box.',
   ];
 }

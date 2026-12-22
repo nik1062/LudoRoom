@@ -1426,6 +1426,8 @@ app.get('/health', (_req, res) => {
 });
 
 app.get('/version', (_req, res) => {
+  const releaseNotes =
+    'Step-by-step goti movement, upgraded 3D dice animation, and automatic connection to the live server.';
   res.json({
     ok: true,
     version: process.env.APP_VERSION || '1.0.1',
@@ -1434,10 +1436,11 @@ app.get('/version', (_req, res) => {
     downloadUrl:
       process.env.APP_UPDATE_URL ||
       'https://github.com/nik1062/LudoRoom/releases/latest',
+    releaseNotes,
     notes: [
-      'Classic Ludo board with 60s turn timer',
-      'Manual seat selection & saved rooms',
-      'Per-room leaderboard & in-app updates',
+      'Step-by-step goti movement along the board path',
+      'Upgraded 3D dice animation & tactile feedback',
+      'Automatic connection to the live server',
     ],
   });
 });
