@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:ludo_room/screens/create_join_screen.dart';
 import 'package:ludo_room/screens/game_over_screen.dart';
 import 'package:ludo_room/screens/game_screen.dart';
@@ -637,14 +637,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   Icons.delete_outline_rounded,
                                   color: AppColors.danger,
                                 ),
-                                tooltip: 'Delete saved room',
+                                tooltip: 'Remove Room Access',
                                 onPressed: () async {
                                   final bool? ok = await showDialog<bool>(
                                     context: context,
                                     builder: (BuildContext ctx) => AlertDialog(
-                                      title: const Text('Delete saved room?'),
-                                      content: Text(
-                                        'Remove ${rec.code} and its saved history from your list?',
+                                      title: Text('Remove ${rec.code}?'),
+                                      content: const Text(
+                                        'This removes your access to the room. Player stats and room match data are preserved.',
                                       ),
                                       actions: <Widget>[
                                         TextButton(
@@ -652,13 +652,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                               Navigator.of(ctx).pop(false),
                                           child: const Text('Cancel'),
                                         ),
-                                        TextButton(
+                                        FilledButton(
                                           onPressed: () =>
                                               Navigator.of(ctx).pop(true),
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: AppColors.danger,
-                                          ),
-                                          child: const Text('Delete'),
+                                          child: const Text('Remove'),
                                         ),
                                       ],
                                     ),

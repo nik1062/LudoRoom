@@ -1,7 +1,7 @@
-import 'dart:collection';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../game/board_geometry.dart';
 import '../models/room_state.dart';
@@ -15,9 +15,9 @@ class BoardTokenSpot {
     required this.center,
     required this.movable,
     required this.inBase,
+    this.finished = false,
     this.scale = 1.0,
-    this.liftDy = 0.0,
-    this.isAnimating = false,
+    this.hidden = false,
   });
 
   final int seat;
@@ -25,44 +25,63 @@ class BoardTokenSpot {
   final Offset center;
   final bool movable;
   final bool inBase;
+  final bool finished;
   final double scale;
-  final double liftDy;
-  final bool isAnimating;
+  final bool hidden;
 }
 
-class _CapturedToken {
-  const _CapturedToken({
-    required this.seat,
-    required this.tokenIndex,
-    required this.fromPos,
+class _ActiveMoveAnim {
+  const _ActiveMoveAnim({
+    required this.attackerSeat,
+    required this.attackerIndex,
+    required this.pathPositions,
+    this.victimSeat,
+    this.victimIndex,
+    this.victimOldPos,
   });
 
-  final int seat;
-  final int tokenIndex;
-  final int fromPos;
+  final int attackerSeat;
+  final int attackerIndex;
+  final List<int> pathPositions;
+  final int? victimSeat;
+  final int? victimIndex;
+  final int? victimOldPos;
+
+  bool get hasCapture =>
+      victimSeat != null && victimIndex != null && victimOldPos != null;
+
+  int get hopCount => math.max(1, pathPositions.length - 1);
+
+  bool get isSniperCut => hasCapture && hopCount >= 6;
 }
 
-class _PendingMove {
-  const _PendingMove({
-    required this.seat,
-    required this.tokenIndex,
-    required this.fromPos,
-    required this.toPos,
-    required this.captures,
-    required this.targetTokens,
+class BoardOverlayEffects {
+  const BoardOverlayEffects({
+    this.pacManCenter,
+    this.pacManSeat,
+    this.pacManAngle = 0,
+    this.pacManMouth = 0,
+    this.aimCenter,
+    this.aimProgress = 0,
+    this.trailStart,
+    this.trailEnd,
+    this.trailColor,
+    this.trailOpacity = 0,
   });
 
-  final int seat;
-  final int tokenIndex;
-  final int fromPos;
-  final int toPos;
-  final List<_CapturedToken> captures;
-  final List<List<int>> targetTokens;
+  final Offset? pacManCenter;
+  final int? pacManSeat;
+  final double pacManAngle;
+  final double pacManMouth;
+  final Offset? aimCenter;
+  final double aimProgress;
+  final Offset? trailStart;
+  final Offset? trailEnd;
+  final Color? trailColor;
+  final double trailOpacity;
 }
 
-enum _AnimPhase { hopping, capturing }
-
-/// Fully drawn 15x15 Ludo board with step-by-step hopping tokens.
+/// Fully drawn 15x15 Ludo board with tappable tokens and step/cut animations.
 class LudoBoard extends StatefulWidget {
   const LudoBoard({
     super.key,
@@ -83,274 +102,260 @@ class LudoBoard extends StatefulWidget {
   State<LudoBoard> createState() => _LudoBoardState();
 }
 
-class _LudoBoardState extends State<LudoBoard>
-    with SingleTickerProviderStateMixin {
-  static const int _msPerStep = 155;
-  static const int _msOpenBase = 220;
-  static const int _msCapture = 260;
+class _LudoBoardState extends State<LudoBoard> with TickerProviderStateMixin {
+  late final AnimationController _pulseController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
 
-  late final AnimationController _animController;
+  late final AnimationController _moveController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+  );
 
-  late List<List<int>> _displayTokens;
-  late List<List<int>> _lastQueuedTokens;
-  final Queue<_PendingMove> _pendingQueue = Queue<_PendingMove>();
-
-  _PendingMove? _activeMove;
-  _AnimPhase? _phase;
-  int _lastStepNotified = -1;
+  _ActiveMoveAnim? _anim;
+  int _lastHopHaptic = -1;
+  bool _cutHapticFired = false;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(vsync: this)
-      ..addListener(_onAnimTick)
-      ..addStatusListener(_onAnimStatus);
-    _displayTokens = _cloneTokens(widget.room.tokens);
-    _lastQueuedTokens = _cloneTokens(widget.room.tokens);
+    if (widget.enabled && widget.movable.isNotEmpty) {
+      _pulseController.forward(from: 0);
+    }
+    _moveController.addListener(_onMoveTick);
+    _moveController.addStatusListener((AnimationStatus status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() {
+          _anim = null;
+          _lastHopHaptic = -1;
+          _cutHapticFired = false;
+        });
+      }
+    });
+  }
+
+  void _onMoveTick() {
+    final _ActiveMoveAnim? anim = _anim;
+    if (anim == null) return;
+    final double t = _moveController.value;
+    final double hopShare = anim.hasCapture ? 0.45 : 1.0;
+
+    if (t <= hopShare) {
+      final double ht = (t / hopShare).clamp(0.0, 1.0);
+      final int step = (ht * anim.hopCount).floor();
+      if (step > _lastHopHaptic && step <= anim.hopCount) {
+        _lastHopHaptic = step;
+        AppState.instance.feedbackStep();
+      }
+    } else if (anim.hasCapture && !_cutHapticFired && t >= 0.62) {
+      _cutHapticFired = true;
+      if (anim.isSniperCut) {
+        if (AppState.instance.hapticsOn) HapticFeedback.heavyImpact();
+        AppState.instance.feedbackCapture();
+      } else {
+        AppState.instance.feedbackCapture();
+      }
+    }
   }
 
   @override
   void didUpdateWidget(covariant LudoBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    final bool newRoomOrReset = widget.room.code != oldWidget.room.code ||
-        widget.room.version < oldWidget.room.version ||
-        _isFreshBoard(widget.room.tokens);
-
-    if (newRoomOrReset) {
-      _resetAnimations(widget.room.tokens);
-      return;
+    if (widget.enabled &&
+        widget.movable.isNotEmpty &&
+        (oldWidget.movable.isEmpty ||
+            oldWidget.turnSeat != widget.turnSeat ||
+            !oldWidget.enabled)) {
+      _pulseController.forward(from: 0);
+    } else if (!widget.enabled || widget.movable.isEmpty) {
+      _pulseController
+        ..stop()
+        ..value = 0;
     }
+    _detectTokenAnimation(oldWidget.room.tokens, widget.room.tokens);
+  }
 
-    final List<List<int>> nextTokens = widget.room.tokens;
-    if (_tokensEqual(_lastQueuedTokens, nextTokens)) return;
+  void _detectTokenAnimation(
+    List<List<int>> oldTokens,
+    List<List<int>> newTokens,
+  ) {
+    int? attackerSeat;
+    int? attackerIndex;
+    int? attackerOld;
+    int? attackerNew;
 
-    // Diff against the last queued state to detect a forward token move and any captures.
-    int? movedSeat;
-    int? movedIndex;
-    int? fromPos;
-    int? toPos;
-    final List<_CapturedToken> captures = <_CapturedToken>[];
+    int? victimSeat;
+    int? victimIndex;
+    int? victimOld;
 
-    for (int s = 0; s < 4; s++) {
-      final List<int> prevSeat =
-          s < _lastQueuedTokens.length ? _lastQueuedTokens[s] : const <int>[-1, -1, -1, -1];
-      final List<int> nextSeat =
-          s < nextTokens.length ? nextTokens[s] : const <int>[-1, -1, -1, -1];
-      for (int i = 0; i < 4; i++) {
-        final int p = i < prevSeat.length ? prevSeat[i] : -1;
-        final int n = i < nextSeat.length ? nextSeat[i] : -1;
-        if (p == n) continue;
-        if (n > p && (p >= 0 || n >= 0)) {
-          movedSeat = s;
-          movedIndex = i;
-          fromPos = p;
-          toPos = n;
-        } else if (p >= 0 && n < 0) {
-          captures.add(_CapturedToken(seat: s, tokenIndex: i, fromPos: p));
+    for (int s = 0; s < math.min(oldTokens.length, newTokens.length); s++) {
+      final List<int> o = oldTokens[s];
+      final List<int> n = newTokens[s];
+      for (int i = 0; i < math.min(o.length, n.length); i++) {
+        if (o[i] == n[i]) continue;
+        if (o[i] >= 0 && n[i] < 0) {
+          victimSeat = s;
+          victimIndex = i;
+          victimOld = o[i];
+        } else if (n[i] > o[i] || (o[i] < 0 && n[i] >= 0)) {
+          attackerSeat = s;
+          attackerIndex = i;
+          attackerOld = o[i];
+          attackerNew = n[i];
         }
       }
     }
 
-    if (movedSeat != null && movedIndex != null && fromPos != null && toPos != null) {
-      _pendingQueue.add(_PendingMove(
-        seat: movedSeat,
-        tokenIndex: movedIndex,
-        fromPos: fromPos,
-        toPos: toPos,
-        captures: captures,
-        targetTokens: _cloneTokens(nextTokens),
-      ));
-      _lastQueuedTokens = _cloneTokens(nextTokens);
-      if (_activeMove == null) {
-        _startNextAnimation();
-      }
+    if (attackerSeat == null ||
+        attackerIndex == null ||
+        attackerOld == null ||
+        attackerNew == null) {
+      return;
+    }
+
+    final List<int> path = <int>[];
+    if (attackerOld < 0) {
+      path.add(attackerOld);
+      path.add(attackerNew);
     } else {
-      // Non-move sync (e.g. reconnect snapshot) when idle.
-      _lastQueuedTokens = _cloneTokens(nextTokens);
-      if (_activeMove == null && _pendingQueue.isEmpty) {
-        _displayTokens = _cloneTokens(nextTokens);
+      for (int p = attackerOld; p <= attackerNew; p++) {
+        path.add(p);
       }
     }
+
+    final _ActiveMoveAnim next = _ActiveMoveAnim(
+      attackerSeat: attackerSeat,
+      attackerIndex: attackerIndex,
+      pathPositions: path,
+      victimSeat: victimSeat,
+      victimIndex: victimIndex,
+      victimOldPos: victimOld,
+    );
+
+    final int hopMs = next.hopCount * 240;
+    final int reverseMs = next.hasCapture && !next.isSniperCut
+        ? math.min(950, math.max(350, (next.victimOldPos ?? 0) * 24))
+        : 0;
+    final int totalMs = next.hasCapture
+        ? hopMs + (next.isSniperCut ? 1450 : 1200 + reverseMs)
+        : math.max(360, hopMs);
+
+    _lastHopHaptic = 0;
+    _cutHapticFired = false;
+    _anim = next;
+    _moveController.duration = Duration(milliseconds: totalMs);
+    _moveController.forward(from: 0);
   }
 
   @override
   void dispose() {
-    _animController.dispose();
+    _pulseController.dispose();
+    _moveController.dispose();
     super.dispose();
-  }
-
-  void _resetAnimations(List<List<int>> tokens) {
-    _animController.stop();
-    _pendingQueue.clear();
-    _activeMove = null;
-    _phase = null;
-    _lastStepNotified = -1;
-    _displayTokens = _cloneTokens(tokens);
-    _lastQueuedTokens = _cloneTokens(tokens);
-  }
-
-  void _startNextAnimation() {
-    if (_pendingQueue.isEmpty) {
-      _activeMove = null;
-      _phase = null;
-      _lastStepNotified = -1;
-      if (mounted) setState(() {});
-      return;
-    }
-
-    final _PendingMove next = _pendingQueue.removeFirst();
-    _activeMove = next;
-    _phase = _AnimPhase.hopping;
-    _lastStepNotified = -1;
-
-    final int steps = next.fromPos < 0 ? 1 : (next.toPos - next.fromPos).clamp(1, 57);
-    final int durationMs = next.fromPos < 0 ? _msOpenBase : steps * _msPerStep;
-
-    _animController.duration = Duration(milliseconds: durationMs);
-    _animController.forward(from: 0);
-  }
-
-  void _onAnimTick() {
-    if (_phase == _AnimPhase.hopping && _activeMove != null) {
-      final _PendingMove move = _activeMove!;
-      final int steps = move.fromPos < 0 ? 1 : (move.toPos - move.fromPos).clamp(1, 57);
-      final int currentStep =
-          (_animController.value * steps).floor().clamp(0, steps - 1);
-      if (currentStep != _lastStepNotified) {
-        _lastStepNotified = currentStep;
-        AppState.instance.feedbackStep();
-      }
-    }
-    if (mounted) setState(() {});
-  }
-
-  void _onAnimStatus(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    final _PendingMove? move = _activeMove;
-    if (move == null) return;
-
-    if (_phase == _AnimPhase.hopping) {
-      // Attacker has landed on toPos.
-      _displayTokens[move.seat][move.tokenIndex] = move.toPos;
-
-      if (move.captures.isNotEmpty) {
-        // Trigger capture bounce animation AFTER landing.
-        _phase = _AnimPhase.capturing;
-        AppState.instance.feedbackCapture();
-        _animController.duration = const Duration(milliseconds: _msCapture);
-        _animController.forward(from: 0);
-        return;
-      }
-
-      _displayTokens = _cloneTokens(move.targetTokens);
-      _startNextAnimation();
-    } else if (_phase == _AnimPhase.capturing) {
-      _displayTokens = _cloneTokens(move.targetTokens);
-      _startNextAnimation();
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool isAnimating = _activeMove != null;
     return AspectRatio(
       aspectRatio: 1,
       child: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
-          final double side = math.min(constraints.maxWidth, constraints.maxHeight);
+          final double side =
+              math.min(constraints.maxWidth, constraints.maxHeight);
           final double cell = side / BoardGeometry.cells;
-          final List<BoardTokenSpot> spots = _buildSpots(cell, isAnimating);
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (TapUpDetails details) {
-              if (!widget.enabled || isAnimating || widget.movable.isEmpty) {
-                return;
-              }
-              double best = cell * 0.75;
-              int? bestIndex;
-              for (final BoardTokenSpot spot in spots) {
-                if (spot.seat != widget.turnSeat || !spot.movable) continue;
-                final double distance = (spot.center - details.localPosition).distance;
-                if (distance <= best) {
-                  best = distance;
-                  bestIndex = spot.index;
-                }
-              }
-              if (bestIndex != null) widget.onTokenTap(bestIndex);
+          return AnimatedBuilder(
+            animation:
+                Listenable.merge(<Listenable>[_pulseController, _moveController]),
+            builder: (BuildContext context, Widget? _) {
+              final _BoardBuildResult built = _buildAnimatedSpots(cell);
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (TapUpDetails details) {
+                  if (!widget.enabled || widget.movable.isEmpty) return;
+                  double best = cell * 0.75;
+                  int? bestIndex;
+                  for (final BoardTokenSpot spot in built.spots) {
+                    if (spot.seat != widget.turnSeat || !spot.movable) continue;
+                    final double distance =
+                        (spot.center - details.localPosition).distance;
+                    if (distance <= best) {
+                      best = distance;
+                      bestIndex = spot.index;
+                    }
+                  }
+                  if (bestIndex != null) widget.onTokenTap(bestIndex);
+                },
+                child: CustomPaint(
+                  size: Size(side, side),
+                  painter: LudoBoardPainter(
+                    room: widget.room,
+                    spots: built.spots,
+                    cell: cell,
+                    pulse: _pulseController.value,
+                    effects: built.effects,
+                    animating: _anim != null,
+                  ),
+                ),
+              );
             },
-            child: CustomPaint(
-              size: Size(side, side),
-              painter: LudoBoardPainter(
-                room: widget.room,
-                spots: spots,
-                cell: cell,
-                animValue: isAnimating ? _animController.value : -1,
-                movableKey: widget.movable.join(','),
-              ),
-            ),
           );
         },
       ),
     );
   }
 
-  List<BoardTokenSpot> _buildSpots(double cell, bool isAnimating) {
-    final _PendingMove? active = _activeMove;
-    final List<BoardTokenSpot> raw = <BoardTokenSpot>[];
-    final List<BoardTokenSpot> animatedSpots = <BoardTokenSpot>[];
+  _BoardBuildResult _buildAnimatedSpots(double cell) {
+    final _ActiveMoveAnim? anim = _anim;
+    final double t = _moveController.value;
 
+    final List<BoardTokenSpot> raw = <BoardTokenSpot>[];
     for (final int seat in widget.room.seats) {
-      final List<int> tokens = seat < _displayTokens.length
-          ? _displayTokens[seat]
+      final List<int> tokens = seat < widget.room.tokens.length
+          ? widget.room.tokens[seat]
           : const <int>[-1, -1, -1, -1];
       for (int i = 0; i < tokens.length; i++) {
-        // Check if this token is currently hopping.
-        if (active != null &&
-            _phase == _AnimPhase.hopping &&
-            active.seat == seat &&
-            active.tokenIndex == i) {
-          animatedSpots.add(_buildHopSpot(active, cell));
-          continue;
-        }
-
-        // Check if this token is currently flying back to base after capture.
-        if (active != null && _phase == _AnimPhase.capturing) {
-          final _CapturedToken? cap = active.captures.cast<_CapturedToken?>().firstWhere(
-                (_CapturedToken? c) => c != null && c.seat == seat && c.tokenIndex == i,
-                orElse: () => null,
-              );
-          if (cap != null) {
-            animatedSpots.add(_buildCaptureSpot(cap, cell));
-            continue;
-          }
-        }
-
         final int pos = tokens[i];
         raw.add(BoardTokenSpot(
           seat: seat,
           index: i,
           center: BoardGeometry.tokenCell(seat, i, pos) * cell,
-          movable: !isAnimating &&
-              seat == widget.turnSeat &&
-              widget.movable.contains(i),
+          movable: seat == widget.turnSeat && widget.movable.contains(i),
           inBase: pos < 0,
+          finished: pos >= BoardGeometry.kHomeStepValue,
         ));
       }
     }
 
-    // Fan out static tokens that share a cell so every token stays tappable.
-    final Map<String, List<BoardTokenSpot>> groups = <String, List<BoardTokenSpot>>{};
+    // Fan out stationary tokens that share a cell so every token stays tappable.
+    final Map<String, List<BoardTokenSpot>> groups =
+        <String, List<BoardTokenSpot>>{};
     for (final BoardTokenSpot spot in raw) {
-      if (spot.inBase) continue;
+      if (spot.inBase || spot.finished) continue;
+      final bool isAnimParticipant = anim != null &&
+          ((spot.seat == anim.attackerSeat &&
+                  spot.index == anim.attackerIndex) ||
+              (anim.hasCapture &&
+                  spot.seat == anim.victimSeat &&
+                  spot.index == anim.victimIndex));
+      if (isAnimParticipant) continue;
       final String key =
           '${(spot.center.dx / cell).round()}:${(spot.center.dy / cell).round()}';
       groups.putIfAbsent(key, () => <BoardTokenSpot>[]).add(spot);
     }
-    final List<BoardTokenSpot> result = <BoardTokenSpot>[];
+
+    final List<BoardTokenSpot> spots = <BoardTokenSpot>[];
     for (final BoardTokenSpot spot in raw) {
-      if (spot.inBase) {
-        result.add(spot);
+      final bool isAttacker = anim != null &&
+          spot.seat == anim.attackerSeat &&
+          spot.index == anim.attackerIndex;
+      final bool isVictim = anim != null &&
+          anim.hasCapture &&
+          spot.seat == anim.victimSeat &&
+          spot.index == anim.victimIndex;
+
+      if (spot.inBase || spot.finished || isAttacker || isVictim) {
+        spots.add(spot);
         continue;
       }
       final String key =
@@ -359,109 +364,304 @@ class _LudoBoardState extends State<LudoBoard>
       final int index = group.indexOf(spot);
       final Offset nudge =
           BoardGeometry.overlapNudge(index, group.length) * cell;
-      result.add(BoardTokenSpot(
+      spots.add(BoardTokenSpot(
         seat: spot.seat,
         index: spot.index,
         center: spot.center + nudge,
         movable: spot.movable,
         inBase: false,
+        finished: false,
       ));
     }
 
-    // Draw animated tokens last so they hop cleanly above static tokens.
-    result.addAll(animatedSpots);
-    return result;
-  }
+    if (anim == null || !_moveController.isAnimating) {
+      return _BoardBuildResult(spots: spots);
+    }
 
-  BoardTokenSpot _buildHopSpot(_PendingMove move, double cell) {
-    final double t = _animController.value.clamp(0.0, 1.0);
-    final int fromStep;
-    final int toStep;
-    final double localT;
+    // Override animated attacker (and victim, if any) positions.
+    BoardOverlayEffects effects = const BoardOverlayEffects();
+    final List<Offset> pathPx = <Offset>[
+      for (final int p in anim.pathPositions)
+        BoardGeometry.tokenCell(anim.attackerSeat, anim.attackerIndex, p) * cell,
+    ];
 
-    if (move.fromPos < 0) {
-      fromStep = -1;
-      toStep = move.toPos;
-      localT = t;
+    if (!anim.hasCapture) {
+      final Offset hopped = _sampleHop(pathPx, t, cell);
+      _replaceSpot(
+        spots,
+        anim.attackerSeat,
+        anim.attackerIndex,
+        hopped,
+        scale: 1.0 + math.sin((t * anim.hopCount % 1.0) * math.pi) * 0.14,
+      );
+      return _BoardBuildResult(spots: spots);
+    }
+
+    // Capture animation (either Pac-Man for 1-5 hops or Sniper-Bullet for 6 hops).
+    final Offset targetPx = BoardGeometry.tokenCell(
+          anim.victimSeat!,
+          anim.victimIndex!,
+          anim.victimOldPos!,
+        ) *
+        cell;
+    final Offset victimHomePx = BoardGeometry.tokenCell(
+          anim.victimSeat!,
+          anim.victimIndex!,
+          -1,
+        ) *
+        cell;
+
+    if (anim.isSniperCut) {
+      // Phase 1 (0.00..0.42): Attacker hops to 1 cell before victim while aim logo locks on.
+      // Phase 2 (0.42..0.58): Fast sniper dash into victim.
+      // Phase 3 (0.58..0.82): Victim shoots like a bullet with fading trail to above home.
+      // Phase 4 (0.82..1.00): Victim drops from above onto home slot.
+      final List<Offset> approachPath = pathPx.length >= 2
+          ? pathPx.sublist(0, pathPx.length - 1)
+          : pathPx;
+      final Offset preTarget = approachPath.last;
+      final Offset dashDir = targetPx - preTarget;
+      final Offset knockEnd = Offset(
+        victimHomePx.dx,
+        victimHomePx.dy - cell * 2.2,
+      );
+
+      if (t < 0.42) {
+        final double ht = (t / 0.42).clamp(0.0, 1.0);
+        final Offset pos = _sampleHop(approachPath, ht, cell);
+        _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, pos);
+        _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
+        effects = BoardOverlayEffects(
+          aimCenter: targetPx,
+          aimProgress: ht,
+        );
+      } else if (t < 0.58) {
+        final double dt = Curves.easeInExpo.transform(((t - 0.42) / 0.16).clamp(0.0, 1.0));
+        final Offset pos = Offset.lerp(preTarget, targetPx, dt)!;
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          pos,
+          scale: 1.0 + math.sin(dt * math.pi) * 0.22,
+        );
+        _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
+        effects = BoardOverlayEffects(
+          aimCenter: targetPx,
+          aimProgress: 1.0,
+          trailStart: preTarget,
+          trailEnd: pos,
+          trailColor: AppColors.seat(anim.attackerSeat),
+          trailOpacity: 0.65,
+        );
+      } else if (t < 0.82) {
+        final double bt = Curves.easeOutCubic.transform(((t - 0.58) / 0.24).clamp(0.0, 1.0));
+        final Offset bulletPos = Offset.lerp(targetPx, knockEnd, bt)!;
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          targetPx + Offset(dashDir.dx * 0.08 * (1 - bt), dashDir.dy * 0.08 * (1 - bt)),
+        );
+        _replaceSpot(
+          spots,
+          anim.victimSeat!,
+          anim.victimIndex!,
+          bulletPos,
+          scale: 0.92,
+        );
+        effects = BoardOverlayEffects(
+          trailStart: targetPx,
+          trailEnd: bulletPos,
+          trailColor: AppColors.seat(anim.victimSeat!),
+          trailOpacity: (1.0 - bt * 0.85).clamp(0.0, 1.0),
+        );
+      } else {
+        final double dropT = Curves.bounceOut.transform(((t - 0.82) / 0.18).clamp(0.0, 1.0));
+        final Offset dropPos = Offset.lerp(knockEnd, victimHomePx, dropT)!;
+        _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, targetPx);
+        _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, dropPos);
+      }
     } else {
-      final int totalSteps = (move.toPos - move.fromPos).clamp(1, 57);
-      final double scaled = t * totalSteps;
-      final int stepIdx = scaled.floor().clamp(0, totalSteps - 1);
-      localT = (scaled - stepIdx).clamp(0.0, 1.0);
-      fromStep = move.fromPos + stepIdx;
-      toStep = fromStep + 1;
-    }
+      // Pac-Man Cut (1-5 tile hop) + Ludo King reverse-path return:
+      // 1) 0.00..0.32: Hop to 1 cell before victim.
+      // 2) 0.32..0.44: Become Pac-Man & lunge onto victim cell with mouth wide open.
+      // 3) 0.44..0.60: Victim gets pulled into Pac-Man's open mouth & eaten.
+      // 4) 0.60..0.72: Victim is ejected out from Pac-Man's back onto the track.
+      // 5) 0.72..1.00: Victim zips backwards along the exact path it came from to home.
+      final List<Offset> approachPath = pathPx.length >= 2
+          ? pathPx.sublist(0, pathPx.length - 1)
+          : pathPx;
+      final Offset preTarget = approachPath.last;
+      final double faceAngle = math.atan2(
+        targetPx.dy - preTarget.dy,
+        targetPx.dx - preTarget.dx,
+      );
+      final Offset mouthDir = Offset(math.cos(faceAngle), math.sin(faceAngle));
+      final Offset backDir = -mouthDir;
 
-    final Offset start = BoardGeometry.tokenCell(move.seat, move.tokenIndex, fromStep) * cell;
-    final Offset end = BoardGeometry.tokenCell(move.seat, move.tokenIndex, toStep) * cell;
-    final double eased = Curves.easeInOut.transform(localT);
-    final Offset pos = Offset.lerp(start, end, eased)!;
+      // Build victim's exact reverse path: victimOldPos -> ... -> 0 -> -1.
+      final List<Offset> reversePath = <Offset>[];
+      for (int p = anim.victimOldPos!; p >= 0; p--) {
+        reversePath.add(
+          BoardGeometry.tokenCell(anim.victimSeat!, anim.victimIndex!, p) * cell,
+        );
+      }
+      reversePath.add(victimHomePx);
 
-    // Hop arc peaks at midpoint of each single-tile step.
-    final double arc = math.sin(localT * math.pi);
-    final double scale = move.fromPos < 0 ? 1.0 + 0.22 * arc : 1.0 + 0.18 * arc;
-    final double liftDy = move.fromPos < 0 ? -cell * 0.42 * arc : -cell * 0.32 * arc;
-
-    return BoardTokenSpot(
-      seat: move.seat,
-      index: move.tokenIndex,
-      center: pos,
-      movable: false,
-      inBase: false,
-      scale: scale,
-      liftDy: liftDy,
-      isAnimating: true,
-    );
-  }
-
-  BoardTokenSpot _buildCaptureSpot(_CapturedToken cap, double cell) {
-    final double t = _animController.value.clamp(0.0, 1.0);
-    final Offset start =
-        BoardGeometry.tokenCell(cap.seat, cap.tokenIndex, cap.fromPos) * cell;
-    final Offset end =
-        BoardGeometry.tokenCell(cap.seat, cap.tokenIndex, -1) * cell;
-    final double eased = Curves.easeInOutCubic.transform(t);
-    final Offset pos = Offset.lerp(start, end, eased)!;
-    final double arc = math.sin(t * math.pi);
-
-    return BoardTokenSpot(
-      seat: cap.seat,
-      index: cap.tokenIndex,
-      center: pos,
-      movable: false,
-      inBase: false,
-      scale: 1.0 + 0.22 * arc,
-      liftDy: -cell * 0.45 * arc,
-      isAnimating: true,
-    );
-  }
-
-  static List<List<int>> _cloneTokens(List<List<int>> src) {
-    return List<List<int>>.generate(4, (int s) {
-      if (s >= src.length) return <int>[-1, -1, -1, -1];
-      return List<int>.from(src[s]);
-    });
-  }
-
-  static bool _tokensEqual(List<List<int>> a, List<List<int>> b) {
-    if (a.length != b.length) return false;
-    for (int s = 0; s < a.length; s++) {
-      if (a[s].length != b[s].length) return false;
-      for (int i = 0; i < a[s].length; i++) {
-        if (a[s][i] != b[s][i]) return false;
+      if (t < 0.32) {
+        final double ht = (t / 0.32).clamp(0.0, 1.0);
+        final Offset pos = _sampleHop(approachPath, ht, cell);
+        _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, pos);
+        _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
+      } else if (t < 0.44) {
+        // Become Pac-Man BEFORE eating and lunge onto victim cell.
+        final double lt = ((t - 0.32) / 0.12).clamp(0.0, 1.0);
+        final Offset pacPos = Offset.lerp(preTarget, targetPx, lt)!;
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          pacPos,
+          hidden: true,
+        );
+        _replaceSpot(spots, anim.victimSeat!, anim.victimIndex!, targetPx);
+        effects = BoardOverlayEffects(
+          pacManCenter: pacPos,
+          pacManSeat: anim.attackerSeat,
+          pacManAngle: faceAngle,
+          pacManMouth: 0.35 + lt * 0.95,
+        );
+      } else if (t < 0.60) {
+        // Victim goes into Pac-Man's open mouth and gets eaten.
+        final double et = ((t - 0.44) / 0.16).clamp(0.0, 1.0);
+        final Offset mouthEntry = targetPx + mouthDir * (cell * 0.36);
+        final Offset pulled = Offset.lerp(mouthEntry, targetPx, et)!;
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          targetPx,
+          hidden: true,
+        );
+        _replaceSpot(
+          spots,
+          anim.victimSeat!,
+          anim.victimIndex!,
+          pulled,
+          scale: (1.0 - et * 0.85).clamp(0.15, 1.0),
+          hidden: et > 0.88,
+        );
+        effects = BoardOverlayEffects(
+          pacManCenter: targetPx,
+          pacManSeat: anim.attackerSeat,
+          pacManAngle: faceAngle,
+          pacManMouth: 1.3 * (1.0 - et * 0.85),
+        );
+      } else if (t < 0.72) {
+        // Eject victim out from Pac-Man's back.
+        final double bt = ((t - 0.60) / 0.12).clamp(0.0, 1.0);
+        final Offset backExit = targetPx + backDir * (cell * 0.65 * bt);
+        _replaceSpot(
+          spots,
+          anim.attackerSeat,
+          anim.attackerIndex,
+          targetPx,
+          hidden: bt < 0.65,
+        );
+        _replaceSpot(
+          spots,
+          anim.victimSeat!,
+          anim.victimIndex!,
+          backExit,
+          scale: 0.4 + bt * 0.55,
+        );
+        if (bt < 0.65) {
+          effects = BoardOverlayEffects(
+            pacManCenter: targetPx,
+            pacManSeat: anim.attackerSeat,
+            pacManAngle: faceAngle,
+            pacManMouth: 0.15,
+            trailStart: targetPx,
+            trailEnd: backExit,
+            trailColor: AppColors.seat(anim.victimSeat!),
+            trailOpacity: 0.7,
+          );
+        }
+      } else {
+        // Follow back the exact path it came from all the way to home base.
+        final double rt = ((t - 0.72) / 0.28).clamp(0.0, 1.0);
+        final Offset backPos = _sampleLinearPath(reversePath, rt);
+        _replaceSpot(spots, anim.attackerSeat, anim.attackerIndex, targetPx);
+        _replaceSpot(
+          spots,
+          anim.victimSeat!,
+          anim.victimIndex!,
+          backPos,
+          scale: 0.92,
+        );
       }
     }
-    return true;
+
+    return _BoardBuildResult(spots: spots, effects: effects);
   }
 
-  static bool _isFreshBoard(List<List<int>> tokens) {
-    for (final List<int> seat in tokens) {
-      for (final int pos in seat) {
-        if (pos >= 0) return false;
+  Offset _sampleLinearPath(List<Offset> path, double t) {
+    if (path.isEmpty) return Offset.zero;
+    if (path.length == 1) return path.first;
+    final int segments = path.length - 1;
+    final double scaled = (t.clamp(0.0, 1.0)) * segments;
+    final int idx = math.min(segments - 1, scaled.floor());
+    final double localT = scaled - idx;
+    return Offset.lerp(path[idx], path[idx + 1], localT)!;
+  }
+
+  Offset _sampleHop(List<Offset> path, double t, double cell) {
+    if (path.isEmpty) return Offset.zero;
+    if (path.length == 1) return path.first;
+    final int segments = path.length - 1;
+    final double scaled = (t.clamp(0.0, 1.0)) * segments;
+    final int idx = math.min(segments - 1, scaled.floor());
+    final double localT = scaled - idx;
+    final Offset linear = Offset.lerp(path[idx], path[idx + 1], localT)!;
+    final double hopLift = -math.sin(localT * math.pi) * cell * 0.42;
+    return linear + Offset(0, hopLift);
+  }
+
+  void _replaceSpot(
+    List<BoardTokenSpot> spots,
+    int seat,
+    int index,
+    Offset center, {
+    double scale = 1.0,
+    bool hidden = false,
+  }) {
+    for (int i = 0; i < spots.length; i++) {
+      if (spots[i].seat == seat && spots[i].index == index) {
+        spots[i] = BoardTokenSpot(
+          seat: seat,
+          index: index,
+          center: center,
+          movable: spots[i].movable,
+          inBase: false,
+          finished: spots[i].finished,
+          scale: scale,
+          hidden: hidden,
+        );
+        return;
       }
     }
-    return true;
   }
+}
+
+class _BoardBuildResult {
+  const _BoardBuildResult({
+    required this.spots,
+    this.effects = const BoardOverlayEffects(),
+  });
+
+  final List<BoardTokenSpot> spots;
+  final BoardOverlayEffects effects;
 }
 
 class LudoBoardPainter extends CustomPainter {
@@ -469,19 +669,21 @@ class LudoBoardPainter extends CustomPainter {
     required this.room,
     required this.spots,
     required this.cell,
-    this.animValue = -1,
-    this.movableKey = '',
+    this.pulse = 0,
+    this.effects = const BoardOverlayEffects(),
+    this.animating = false,
   });
 
   final RoomState room;
   final List<BoardTokenSpot> spots;
   final double cell;
-  final double animValue;
-  final String movableKey;
+  final double pulse;
+  final BoardOverlayEffects effects;
+  final bool animating;
 
   static const Color _boardPaper = Color(0xFFFFFDF7);
   static const Color _gridLine = Color(0xFFE6E0F7);
-  static const Color _safeGrey = Color(0xFFB9B2D6);
+  static const Color _safeGrey = Color(0xFF9F96C5);
 
   Rect _cellRect(Offset cellCoord) =>
       Rect.fromLTWH(cellCoord.dx * cell, cellCoord.dy * cell, cell, cell);
@@ -512,7 +714,10 @@ class LudoBoardPainter extends CustomPainter {
         ..color = AppColors.primary.withValues(alpha: 0.85),
     );
 
+    _paintTrail(canvas);
     _paintTokens(canvas);
+    _paintPacMan(canvas);
+    _paintAimReticle(canvas);
   }
 
   void _paintBases(Canvas canvas) {
@@ -525,7 +730,6 @@ class LudoBoardPainter extends CustomPainter {
         box.height * cell,
       );
       final Color color = AppColors.seat(seat);
-      final bool active = room.seats.contains(seat);
 
       final RRect outer = RRect.fromRectAndRadius(
         baseRect,
@@ -533,7 +737,7 @@ class LudoBoardPainter extends CustomPainter {
       );
       canvas.drawRRect(
         outer,
-        Paint()..color = color.withValues(alpha: active ? 0.96 : 0.65),
+        Paint()..color = color.withValues(alpha: 0.96),
       );
       canvas.drawRRect(
         outer,
@@ -554,7 +758,7 @@ class LudoBoardPainter extends CustomPainter {
         canvas.drawCircle(
           slot,
           cell * 0.44,
-          Paint()..color = color.withValues(alpha: active ? 0.95 : 0.6),
+          Paint()..color = color.withValues(alpha: 0.95),
         );
       }
     }
@@ -577,7 +781,7 @@ class LudoBoardPainter extends CustomPainter {
 
       Color fill = Colors.white;
       Color stroke = _gridLine;
-      if (startSeat != null && room.seats.contains(startSeat)) {
+      if (startSeat != null) {
         fill = AppColors.seat(startSeat).withValues(alpha: 0.22);
         stroke = AppColors.seat(startSeat).withValues(alpha: 0.8);
       }
@@ -591,27 +795,33 @@ class LudoBoardPainter extends CustomPainter {
       );
 
       if (safe) {
-        final Offset centre = cellRect.center;
-        if (startSeat != null) {
-          canvas.drawCircle(
-            centre,
-            cell * 0.16,
-            Paint()..color = AppColors.seat(startSeat).withValues(alpha: 0.55),
-          );
-        } else {
-          canvas.drawCircle(
-            centre,
-            cell * 0.11,
-            Paint()..color = _safeGrey.withValues(alpha: 0.8),
-          );
-        }
+        final Color starColor = startSeat != null
+            ? AppColors.seat(startSeat).withValues(alpha: 0.72)
+            : _safeGrey.withValues(alpha: 0.75);
+        _drawStar(canvas, cellRect.center, cell * 0.24, starColor);
       }
     }
   }
 
+  void _drawStar(Canvas canvas, Offset center, double outerR, Color color) {
+    final double innerR = outerR * 0.45;
+    final Path path = Path();
+    for (int i = 0; i < 10; i++) {
+      final double r = i.isEven ? outerR : innerR;
+      final double angle = -math.pi / 2 + (i * math.pi / 5);
+      final Offset p = center + Offset(math.cos(angle) * r, math.sin(angle) * r);
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
   void _paintHomeColumns(Canvas canvas) {
     for (int seat = 0; seat < 4; seat++) {
-      if (!room.seats.contains(seat)) continue;
       final Color color = AppColors.seat(seat);
       final List<Offset> column = BoardGeometry.homeColumns[seat];
       for (final Offset coord in column) {
@@ -676,38 +886,59 @@ class LudoBoardPainter extends CustomPainter {
     );
   }
 
+  void _paintTrail(Canvas canvas) {
+    if (effects.trailStart == null ||
+        effects.trailEnd == null ||
+        effects.trailOpacity <= 0) {
+      return;
+    }
+    final Color c = effects.trailColor ?? AppColors.accent;
+    final Paint glow = Paint()
+      ..shader = LinearGradient(
+        colors: <Color>[
+          c.withValues(alpha: 0.0),
+          c.withValues(alpha: effects.trailOpacity * 0.85),
+        ],
+      ).createShader(Rect.fromPoints(effects.trailStart!, effects.trailEnd!))
+      ..strokeWidth = cell * 0.34
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(effects.trailStart!, effects.trailEnd!, glow);
+  }
+
   void _paintTokens(Canvas canvas) {
     for (final BoardTokenSpot spot in spots) {
+      if (spot.hidden) continue;
       final Color color = AppColors.seat(spot.seat);
-      final double baseRadius = cell * 0.38;
+      final double baseRadius = spot.finished ? cell * 0.30 : cell * 0.45;
       final double radius = baseRadius * spot.scale;
-      final Offset liftedCenter = spot.center + Offset(0, spot.liftDy);
 
       if (spot.movable) {
+        final double beat = math.sin(pulse * math.pi * 2).abs();
+        final double ringScale = 1.32 + beat * 0.22;
         canvas.drawCircle(
-          liftedCenter,
-          radius * 1.42,
-          Paint()..color = AppColors.accent.withValues(alpha: 0.6),
+          spot.center,
+          radius * ringScale,
+          Paint()..color = AppColors.accent.withValues(alpha: 0.55 - beat * 0.18),
         );
         canvas.drawCircle(
-          liftedCenter,
-          radius * 1.2,
+          spot.center,
+          radius * 1.18,
           Paint()..color = Colors.white.withValues(alpha: 0.95),
         );
       }
 
-      // Ground shadow (stays on the tile while the token lifts during a hop).
+      // Base ring shadow
       canvas.drawCircle(
-        spot.center + Offset(0, cell * (spot.isAnimating ? 0.09 : 0.05)),
-        baseRadius * (spot.isAnimating ? 0.88 : 1.0),
-        Paint()
-          ..color = Colors.black.withValues(alpha: spot.isAnimating ? 0.18 : 0.25),
+        spot.center + Offset(0, cell * 0.05),
+        radius,
+        Paint()..color = Colors.black.withValues(alpha: 0.25),
       );
 
       // Pin base disc
-      canvas.drawCircle(liftedCenter, radius, Paint()..color = color);
+      canvas.drawCircle(spot.center, radius, Paint()..color = color);
       canvas.drawCircle(
-        liftedCenter,
+        spot.center,
         radius,
         Paint()
           ..style = PaintingStyle.stroke
@@ -716,20 +947,20 @@ class LudoBoardPainter extends CustomPainter {
       );
 
       // Teardrop / pin head above center
-      final Offset head = liftedCenter + Offset(0, -radius * 0.36);
+      final Offset head = spot.center + Offset(0, -radius * 0.36);
       final Path pin = Path()
-        ..moveTo(liftedCenter.dx, liftedCenter.dy + radius * 0.52)
+        ..moveTo(spot.center.dx, spot.center.dy + radius * 0.52)
         ..quadraticBezierTo(
-          liftedCenter.dx - radius * 0.85,
+          spot.center.dx - radius * 0.85,
           head.dy + radius * 0.25,
           head.dx,
           head.dy - radius * 0.65,
         )
         ..quadraticBezierTo(
-          liftedCenter.dx + radius * 0.85,
+          spot.center.dx + radius * 0.85,
           head.dy + radius * 0.25,
-          liftedCenter.dx,
-          liftedCenter.dy + radius * 0.52,
+          spot.center.dx,
+          spot.center.dy + radius * 0.52,
         )
         ..close();
 
@@ -749,13 +980,61 @@ class LudoBoardPainter extends CustomPainter {
     }
   }
 
+  void _paintPacMan(Canvas canvas) {
+    if (effects.pacManCenter == null || effects.pacManSeat == null) return;
+    final Offset c = effects.pacManCenter!;
+    final double r = cell * 0.60;
+    final Color color = AppColors.seat(effects.pacManSeat!);
+    final double mouth = effects.pacManMouth.clamp(0.05, 1.3);
+
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r),
+      effects.pacManAngle + mouth / 2,
+      math.pi * 2 - mouth,
+      true,
+      Paint()..color = color,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r),
+      effects.pacManAngle + mouth / 2,
+      math.pi * 2 - mouth,
+      true,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = cell * 0.05
+        ..color = Colors.white,
+    );
+    // Eye
+    final Offset eye = c +
+        Offset(
+          math.cos(effects.pacManAngle - 0.8) * r * 0.42,
+          math.sin(effects.pacManAngle - 0.8) * r * 0.42,
+        );
+    canvas.drawCircle(eye, r * 0.14, Paint()..color = Colors.white);
+  }
+
+  void _paintAimReticle(Canvas canvas) {
+    if (effects.aimCenter == null) return;
+    final Offset c = effects.aimCenter!;
+    final double r = cell * (0.68 - effects.aimProgress * 0.14);
+    final Paint stroke = Paint()
+      ..color = Colors.redAccent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = cell * 0.06;
+
+    canvas.drawCircle(c, r, stroke);
+    canvas.drawCircle(c, r * 0.52, stroke);
+    canvas.drawLine(c - Offset(r * 1.2, 0), c + Offset(r * 1.2, 0), stroke);
+    canvas.drawLine(c - Offset(0, r * 1.2), c + Offset(0, r * 1.2), stroke);
+  }
+
   @override
   bool shouldRepaint(covariant LudoBoardPainter oldDelegate) =>
+      animating ||
       oldDelegate.room.version != room.version ||
       oldDelegate.spots.length != spots.length ||
       oldDelegate.cell != cell ||
-      oldDelegate.animValue != animValue ||
-      oldDelegate.movableKey != movableKey;
+      oldDelegate.pulse != pulse;
 }
 
 /// Local copy of the safe-cell set avoids importing the engine into painters.

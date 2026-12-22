@@ -50,6 +50,7 @@ class GameController extends ChangeNotifier {
 
   bool _connecting = false;
   bool _rolling = false;
+  bool _allowBots = true;
   String? _error;
   String? _notice;
   int _mySeat = -1;
@@ -61,6 +62,7 @@ class GameController extends ChangeNotifier {
   int _sixStreakSeat = -1;
   List<int> _sixesBySeat = <int>[0, 0, 0, 0];
   List<int> _killsBySeat = <int>[0, 0, 0, 0];
+  final Map<int, int> _roomWinsBySeat = <int, int>{};
   List<String> _log = <String>[];
 
   RoomState? get room => _room;
@@ -68,6 +70,7 @@ class GameController extends ChangeNotifier {
   bool get isOnline => _mode == GameMode.online;
   bool get connecting => _connecting;
   bool get rolling => _rolling;
+  bool get allowBots => _allowBots;
   String? get error => _error;
   String? get notice => _notice;
   int get mySeat => _mySeat;
@@ -109,6 +112,15 @@ class GameController extends ChangeNotifier {
 
   Set<int> get movableTokens =>
       legalMoves.map((MoveOption m) => m.tokenIndex).toSet();
+
+  int roomWinsForSeat(int seat) => _roomWinsBySeat[seat] ?? 0;
+
+  int killsForSeat(int seat) =>
+      (seat >= 0 && seat < _killsBySeat.length) ? _killsBySeat[seat] : 0;
+
+  bool get isLocalPassAndPlay =>
+      !isOnline &&
+      (_room?.players.where((RoomPlayer p) => !p.bot).length ?? 0) > 1;
 
   List<String> get log => List<String>.unmodifiable(_log);
 
@@ -204,16 +216,25 @@ class GameController extends ChangeNotifier {
     });
   }
 
+  void setAllowBots(bool value) {
+    if (_allowBots == value) return;
+    _allowBots = value;
+    notifyListeners();
+  }
+
   Future<bool> createRoom({
     required int players,
     required bool online,
+    bool allowBots = true,
   }) async {
     resetRoom(notify: false);
+    _allowBots = allowBots;
     _statsRecorded = false;
     _sixStreak = 0;
     _sixStreakSeat = -1;
     _sixesBySeat = <int>[0, 0, 0, 0];
     _killsBySeat = <int>[0, 0, 0, 0];
+    _roomWinsBySeat.clear();
 
     if (online) {
       Map<String, dynamic> reply = <String, dynamic>{
@@ -327,6 +348,7 @@ class GameController extends ChangeNotifier {
     _sixStreakSeat = -1;
     _sixesBySeat = <int>[0, 0, 0, 0];
     _killsBySeat = <int>[0, 0, 0, 0];
+    _roomWinsBySeat.clear();
 
     if (!online) {
       _setError('Joining a room needs the game server. Play offline instead.');
@@ -430,6 +452,11 @@ class GameController extends ChangeNotifier {
   Future<void> addBot() async {
     final RoomState? r = _room;
     if (r == null || !r.isLobby) return;
+    if (!_allowBots) {
+      _notice = 'Bots are disabled for this room.';
+      notifyListeners();
+      return;
+    }
     if (isOnline) {
       final Map<String, dynamic> reply = await _socket?.addBot() ??
           <String, dynamic>{'ok': false, 'error': 'Not connected.'};
@@ -600,18 +627,16 @@ class GameController extends ChangeNotifier {
     final List<MoveOption> moves = engine.legalMoves(seat, dice);
 
     if (moves.isEmpty) {
-      _notice = dice == 6
-          ? '${_nameOf(seat)} rolled a 6 but has no legal move.'
-          : 'No legal move for ${_nameOf(seat)}.';
+      _notice = 'Not a legal move';
       _addLog('${_nameOf(seat)} has no legal move');
       _room = r.copyWith(
-        dice: null,
+        dice: dice,
         awaitingMove: false,
         sixStreak: _sixStreak,
         log: _log,
       );
       notifyListeners();
-      await Future<void>.delayed(const Duration(milliseconds: 750));
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
       if (_disposed || _room == null) return;
       _passTurn();
       return;
@@ -712,11 +737,20 @@ class GameController extends ChangeNotifier {
         version: r.version + 1,
       );
       notifyListeners();
-      _scheduleBot();
+      _scheduleBot(
+        delay: outcome.captured
+            ? const Duration(milliseconds: 2800)
+            : Duration(milliseconds: 1100 + dice * 240),
+      );
       return;
     }
 
-    final int next = engine.nextSeat(seat);
+    int next = engine.nextSeat(seat);
+    if (r.players.length >= 2) {
+      for (int k = 0; k < 4 && r.playerBySeat(next) == null; k++) {
+        next = engine.nextSeat(next);
+      }
+    }
     _sixStreak = 0;
     _sixStreakSeat = -1;
     _room = r.copyWith(
@@ -731,7 +765,11 @@ class GameController extends ChangeNotifier {
     );
     _secondsLeft = AppConfig.turnSeconds;
     notifyListeners();
-    _scheduleBot();
+    _scheduleBot(
+      delay: outcome.captured
+          ? const Duration(milliseconds: 2800)
+          : Duration(milliseconds: 1100 + dice * 240),
+    );
   }
 
   void _passTurn() {
@@ -754,7 +792,7 @@ class GameController extends ChangeNotifier {
     _scheduleBot();
   }
 
-  void _scheduleBot() {
+  void _scheduleBot({Duration delay = const Duration(milliseconds: 900)}) {
     _botTimer?.cancel();
     final RoomState? r = _room;
     if (r == null || !r.isPlaying || isOnline || _disposed) return;
@@ -762,7 +800,7 @@ class GameController extends ChangeNotifier {
     if (!bot) return;
     final bool mustRoll = r.dice == null && !r.awaitingMove;
     if (!mustRoll) return;
-    _botTimer = Timer(const Duration(milliseconds: 900), () {
+    _botTimer = Timer(delay, () {
       if (_disposed) return;
       final RoomState? current = _room;
       if (current == null || !current.isPlaying) return;
@@ -784,6 +822,7 @@ class GameController extends ChangeNotifier {
       tokens: tokens,
     );
     final List<int> ranking = finished.ranking(winnerSeat: winnerSeat);
+    _roomWinsBySeat[winnerSeat] = (_roomWinsBySeat[winnerSeat] ?? 0) + 1;
     _addLog('${_nameOf(winnerSeat)} wins the game');
     _room = r.copyWith(
       status: 'finished',
@@ -927,6 +966,7 @@ class GameController extends ChangeNotifier {
     _sixStreakSeat = -1;
     _sixesBySeat = <int>[0, 0, 0, 0];
     _killsBySeat = <int>[0, 0, 0, 0];
+    _roomWinsBySeat.clear();
     _log = <String>['Rematch started'];
     _room = r.copyWith(
       status: 'playing',
@@ -1001,6 +1041,10 @@ class GameController extends ChangeNotifier {
     }
     if (state.isFinished && (previous == null || !previous.isFinished)) {
       _secondsLeft = 0;
+      if (state.winnerSeat != null) {
+        final int w = state.winnerSeat!;
+        _roomWinsBySeat[w] = (_roomWinsBySeat[w] ?? 0) + 1;
+      }
       _recordStats(state.winnerSeat ?? -1);
     }
     if (state.isPlaying) {

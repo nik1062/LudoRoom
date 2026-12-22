@@ -55,21 +55,24 @@ class BoardGeometry {
 
   static Offset cellCentre(Offset cell) => Offset(cell.dx + 0.5, cell.dy + 0.5);
 
+  /// Finished token slots inside each seat's own colored center triangle:
+  /// seat 0 = Left (Red), seat 1 = Top (Green), seat 2 = Right (Yellow), seat 3 = Bottom (Blue).
+  static const List<List<Offset>> finishedSlots = <List<Offset>>[
+    <Offset>[Offset(6.35, 6.85), Offset(6.35, 8.15), Offset(6.72, 7.25), Offset(6.72, 7.75)],
+    <Offset>[Offset(6.85, 6.35), Offset(8.15, 6.35), Offset(7.25, 6.72), Offset(7.75, 6.72)],
+    <Offset>[Offset(8.65, 6.85), Offset(8.65, 8.15), Offset(8.28, 7.25), Offset(8.28, 7.75)],
+    <Offset>[Offset(6.85, 8.65), Offset(8.15, 8.65), Offset(7.25, 8.28), Offset(7.75, 8.28)],
+  ];
+
   /// Exact board position of a token. [pos] follows the engine model.
   static Offset tokenCell(int seat, int tokenIndex, int pos) {
     if (pos < 0) {
       final List<Offset> slots = baseSlots[seat];
-      return cellCentre(slots[tokenIndex % slots.length]);
+      return slots[tokenIndex % slots.length];
     }
     if (pos >= kHomeStepValue) {
-      // Four finished tokens sit around the centre.
-      const List<Offset> finished = <Offset>[
-        Offset(6.55, 6.55),
-        Offset(8.45, 6.55),
-        Offset(6.55, 8.45),
-        Offset(8.45, 8.45),
-      ];
-      return finished[tokenIndex % finished.length];
+      final List<Offset> slots = finishedSlots[seat % finishedSlots.length];
+      return slots[tokenIndex % slots.length];
     }
     if (pos >= kFirstHomeStepValue) {
       return cellCentre(homeColumns[seat][pos - kFirstHomeStepValue]);

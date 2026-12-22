@@ -82,8 +82,8 @@ void main() {
       ),
     );
 
-    // Mid-animation (~310 ms into 4 * 155 ms = 620 ms): token should be at step ~2, not 4.
-    await tester.pump(const Duration(milliseconds: 310));
+    // Mid-animation (~480 ms into 4 * 240 ms = 960 ms): token should be mid-path, not at 4.
+    await tester.pump(const Duration(milliseconds: 480));
     final CustomPaint paintMid = tester.widget<CustomPaint>(
       find.descendant(
         of: find.byType(LudoBoard),
@@ -96,11 +96,11 @@ void main() {
     );
     final double cell = 360 / BoardGeometry.cells;
     final Offset expectedDest = BoardGeometry.tokenCell(0, 0, 4) * cell;
-    expect(spotMid.isAnimating, isTrue);
+    expect(painterMid.animating, isTrue);
     expect((spotMid.center - expectedDest).distance, greaterThan(cell));
 
     // Finish remaining hop duration.
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     final CustomPaint paintEnd = tester.widget<CustomPaint>(
       find.descendant(
         of: find.byType(LudoBoard),
@@ -111,7 +111,7 @@ void main() {
     final BoardTokenSpot spotEnd = painterEnd.spots.firstWhere(
       (BoardTokenSpot s) => s.seat == 0 && s.index == 0,
     );
-    expect(spotEnd.isAnimating, isFalse);
+    expect(painterEnd.animating, isFalse);
     expect((spotEnd.center - expectedDest).distance, lessThan(1.0));
   });
 
@@ -161,7 +161,7 @@ void main() {
       ),
     );
 
-    // At 150ms (attacker still hopping 2 -> 4, total 310ms), captured token is NOT in base yet.
+    // At 150ms (attacker still hopping 2 -> 4), captured token is NOT in base yet.
     await tester.pump(const Duration(milliseconds: 150));
     final CustomPaint paintHop = tester.widget<CustomPaint>(
       find.descendant(
@@ -174,11 +174,10 @@ void main() {
       (BoardTokenSpot s) => s.seat == 2 && s.index == 0,
     );
     expect(victimDuringHop.inBase, isFalse);
-    expect(victimDuringHop.isAnimating, isFalse);
+    expect(painterHop.animating, isTrue);
 
-    // After attacker lands (310ms) + capture animation (260ms), victim is back in base.
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump(const Duration(milliseconds: 300));
+    // After attacker lands + Pac-Man + reverse path finishes, victim is back in base.
+    await tester.pumpAndSettle();
     final CustomPaint paintDone = tester.widget<CustomPaint>(
       find.descendant(
         of: find.byType(LudoBoard),
