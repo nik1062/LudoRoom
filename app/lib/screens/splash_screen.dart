@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:ludo_room/state/app_state.dart';
 import 'package:ludo_room/theme/app_theme.dart';
 
-/// Dedicated animated opening screen shown on every cold start.
+/// Dedicated animated GIF opening screen shown on every cold start.
 ///
-/// Waits for both the entrance animation (~2.2s) and [AppState.initialised],
-/// then replaces itself via a fade transition so Back never returns here.
+/// Masks the GIF in a rounded-square clip on a deep teal-blue radial gradient,
+/// waits for both the ~2.8s playback and [AppState.initialised], then replaces
+/// itself via a fade transition so Back never returns here.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({
     super.key,
@@ -22,7 +23,6 @@ class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fade;
-  late final Animation<double> _scale;
   bool _navigated = false;
 
   @override
@@ -30,19 +30,12 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2200),
+      duration: const Duration(milliseconds: 2800),
     );
     _fade = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+      curve: const Interval(0.0, 0.25, curve: Curves.easeOut),
     );
-    _scale = Tween<double>(begin: 0.72, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.50, curve: Curves.easeOutBack),
-      ),
-    );
-
     _controller.addStatusListener(_onAnimationStatus);
     AppState.instance.addListener(_onAppStateChanged);
     _controller.forward();
@@ -95,64 +88,78 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+          gradient: RadialGradient(
+            center: Alignment.center,
+            radius: 0.95,
             colors: <Color>[
-              Color(0xFF0E2556),
-              Color(0xFF4B2FD6),
-              AppColors.primary,
+              Color(0xFF134059),
+              Color(0xFF0D2B3E),
+              Color(0xFF071A26),
             ],
           ),
         ),
-        child: Center(
-          child: FadeTransition(
-            opacity: _fade,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          blurRadius: 28,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
+        child: SafeArea(
+          child: Column(
+            children: <Widget>[
+              const Spacer(),
+              FadeTransition(
+                opacity: _fade,
+                child: Container(
+                  width: 220,
+                  height: 220,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(36),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: AppColors.accent.withValues(alpha: 0.25),
+                        blurRadius: 32,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(36),
+                    child: Transform.scale(
+                      scale: 1.06,
                       child: Image.asset(
-                        'assets/images/app_logo.png',
-                        width: 132,
-                        height: 132,
+                        'assets/images/splash_logo.gif',
+                        width: 220,
+                        height: 220,
                         fit: BoxFit.cover,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Ludo Room',
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Roll. Race. Rule the Board.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: AppColors.accent,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 20),
+              Text(
+                'Ludo Room',
+                style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(64, 0, 64, 36),
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (BuildContext _, Widget? _) {
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: _controller.value,
+                        minHeight: 3.5,
+                        backgroundColor: Colors.white.withValues(alpha: 0.14),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.accent,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),

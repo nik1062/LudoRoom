@@ -457,6 +457,64 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           padding: const EdgeInsets.only(bottom: 10),
                           child: Card(
                             child: ListTile(
+                              onTap: player.uid == AppState.instance.uid
+                                  ? null
+                                  : () => showDialog<void>(
+                                        context: context,
+                                        builder: (BuildContext ctx) => AlertDialog(
+                                          title: Text(player.name),
+                                          content: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              AvatarCircle(
+                                                name: player.name,
+                                                seat: player.seat,
+                                                size: 64,
+                                                showBadge: player.bot,
+                                              ),
+                                              const SizedBox(height: 10),
+                                              Text(
+                                                '${AppColors.seatNames[player.seat % 4]} seat',
+                                              ),
+                                            ],
+                                          ),
+                                          actions: <Widget>[
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.of(ctx).pop(),
+                                              child: const Text('Close'),
+                                            ),
+                                            if (!player.bot)
+                                              FilledButton.icon(
+                                                onPressed: () async {
+                                                  await BuddiesStore.instance
+                                                      .addBuddy(
+                                                    player.name,
+                                                    seat: player.seat,
+                                                  );
+                                                  if (ctx.mounted) {
+                                                    Navigator.of(ctx).pop();
+                                                  }
+                                                  if (context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                            context)
+                                                        .showSnackBar(
+                                                      SnackBar(
+                                                        content: Text(
+                                                          'Added ${player.name} to Buddies!',
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                },
+                                                icon: const Icon(
+                                                  Icons.person_add_alt_1_rounded,
+                                                ),
+                                                label: const Text('Add Buddy'),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
                               leading: AvatarCircle(
                                 name: player.name,
                                 seat: player.seat,

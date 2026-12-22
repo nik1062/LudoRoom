@@ -60,6 +60,7 @@ flutter:
 
   assets:
     - assets/images/app_logo.png
+    - assets/images/splash_logo.gif
 
   # Poppins (SIL Open Font License 1.1) — the typeface chosen in design.md.
   fonts:

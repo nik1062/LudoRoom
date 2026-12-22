@@ -211,6 +211,29 @@ class SavedRoomsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deleteRoom(String code) async {
+    await init();
+    _rooms.remove(code);
+    await _persist();
+    notifyListeners();
+
+    final String? token = AppState.instance.sessionToken;
+    if (token == null || token.isEmpty) return;
+    HttpClient? client;
+    try {
+      final Uri uri = Uri.parse(AppState.instance.serverUrl).replace(
+        path: '/rooms/saved/$code',
+      );
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+      final HttpClientRequest req = await client.deleteUrl(uri);
+      req.headers.set('x-session-token', token);
+      await req.close().timeout(const Duration(seconds: 4));
+    } catch (_) {
+    } finally {
+      client?.close(force: true);
+    }
+  }
+
   Future<void> syncFromServer() async {
     await init();
     final String? token = AppState.instance.sessionToken;
