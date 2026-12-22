@@ -3,6 +3,23 @@ import 'package:flutter/material.dart';
 import '../models/room_state.dart';
 import '../theme/app_theme.dart';
 
+class AvatarPreset {
+  const AvatarPreset({required this.label, required this.icon});
+  final String label;
+  final IconData icon;
+}
+
+const List<AvatarPreset> kAvatarPresets = <AvatarPreset>[
+  AvatarPreset(label: 'Initial', icon: Icons.person_rounded),
+  AvatarPreset(label: 'King', icon: Icons.workspace_premium_rounded),
+  AvatarPreset(label: 'Dice', icon: Icons.casino_rounded),
+  AvatarPreset(label: 'Ninja', icon: Icons.flash_on_rounded),
+  AvatarPreset(label: 'Robot', icon: Icons.smart_toy_rounded),
+  AvatarPreset(label: 'Star', icon: Icons.star_rounded),
+  AvatarPreset(label: 'Shield', icon: Icons.shield_rounded),
+  AvatarPreset(label: 'Champ', icon: Icons.emoji_events_rounded),
+];
+
 class AvatarCircle extends StatelessWidget {
   const AvatarCircle({
     super.key,
@@ -11,6 +28,7 @@ class AvatarCircle extends StatelessWidget {
     this.size = 44,
     this.showBadge = false,
     this.badgeIcon = Icons.smart_toy_outlined,
+    this.avatarId = 0,
   });
 
   final String name;
@@ -18,6 +36,7 @@ class AvatarCircle extends StatelessWidget {
   final double size;
   final bool showBadge;
   final IconData badgeIcon;
+  final int avatarId;
 
   @override
   Widget build(BuildContext context) {
@@ -54,14 +73,20 @@ class AvatarCircle extends StatelessWidget {
                 ),
               ],
             ),
-            child: Text(
-              initial,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: size * 0.44,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            child: avatarId > 0 && avatarId < kAvatarPresets.length
+                ? Icon(
+                    kAvatarPresets[avatarId].icon,
+                    color: Colors.white,
+                    size: size * 0.52,
+                  )
+                : Text(
+                    initial,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: size * 0.44,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
           ),
           if (showBadge)
             Positioned(

@@ -87,6 +87,8 @@ class AppState extends ChangeNotifier {
   int get sixes => _sixes;
   int get kills => _kills;
   int get avatarSeat => _avatarSeat;
+  int _avatarId = 0;
+  int get avatarId => _avatarId;
   double get winRate => _gamesPlayed == 0 ? 0 : _wins / _gamesPlayed;
 
   bool get darkMode => _darkMode;
@@ -119,6 +121,7 @@ class AppState extends ChangeNotifier {
     _unlockWithSixOnly = _store.getBool('unlockWithSixOnly');
     _serverUrl = _store.getString('serverUrl') ?? AppConfig.defaultServerUrl;
     _avatarSeat = _store.getInt('avatarSeat');
+    _avatarId = _store.getInt('avatarId');
     _leaderboard = _store
         .getList('leaderboard')
         .map(LeaderboardEntry.fromJson)
@@ -163,6 +166,7 @@ class AppState extends ChangeNotifier {
     await _store.setString('email', _email);
     await _store.setString('authMode', _authMode.name);
     await _store.setInt('avatarSeat', _avatarSeat);
+    await _store.setInt('avatarId', _avatarId);
   }
 
   /// Remembers the signed session issued by the game server.
@@ -367,6 +371,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> setAvatarSeat(int seat) async {
     _avatarSeat = seat % 4;
+    await _persistProfile();
+    notifyListeners();
+  }
+
+  Future<void> setAvatarId(int id) async {
+    _avatarId = id.clamp(0, 7);
     await _persistProfile();
     notifyListeners();
   }

@@ -102,6 +102,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                             size: 54,
                             showBadge: true,
                             badgeIcon: Icons.palette_outlined,
+                            avatarId: _app.avatarId,
                           ),
                         ),
                         const SizedBox(width: 14),
